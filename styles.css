@@ -380,3 +380,7 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .tvt-m span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tvt-m .w{color:var(--ok);font-weight:800}.tvt-m .bye{color:var(--muted);font-style:italic}
 .bcol{justify-content:flex-start}.bms{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}
 .tvt-col{justify-content:flex-start}.tvt-ms{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:1vh}
+.tlive{text-align:center;color:var(--accent2);font-variant-numeric:tabular-nums}.tlive b{color:var(--fg)}
+.cupcard{display:flex;flex-direction:column;gap:6px}.cupcard.host{border-color:var(--accent2)}
+.cupcode{font-size:3em;font-weight:900;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
+.tvt-b b{display:flex;justify-content:space-between;gap:1vw}.tvt-b em{font-style:normal;color:var(--accent2);font-variant-numeric:tabular-nums}

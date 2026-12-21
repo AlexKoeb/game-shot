@@ -25,42 +25,49 @@ function peerOpts() {
 const newCode = () => String(Math.floor(1000 + Math.random() * 9000));
 export const cleanCode = s => String(s || '').replace(/\D/g, '').slice(0, 4);
 
-// ---------- TV-Seite: Code zeigen und auf Eingabe-Geräte warten ----------
-// onState({ code, status: 'start' | 'wait' | 'on' | 'offline' })
-export function tvHost(onData, onState) {
-  let code = null, peer = null, retry = null, conns = new Set();
-  try { code = localStorage.getItem('gs-tvcode'); } catch { }
+// ---------- Allgemein: Gastgeber mit Code (TV oder Turnierleitung) ----------
+// onState({ code, status: 'start' | 'wait' | 'on' | 'offline', n }), onOpen(conn), onMsg(conn, data)
+export function peerHost({ prefix, key, onState, onOpen = () => { }, onMsg = () => { } }) {
+  let code = null, peer = null, retry = null, dead = false;
+  const conns = new Set();
+  try { code = localStorage.getItem(key); } catch { }
   if (!/^\d{4}$/.test(code || '')) code = newCode();
-  const save = () => { try { localStorage.setItem('gs-tvcode', code); } catch { } };
-  const tell = status => onState({ code, status });
-  const again = ms => { clearTimeout(retry); retry = setTimeout(start, ms); };
+  const save = () => { try { localStorage.setItem(key, code); } catch { } };
+  const tell = status => onState({ code, status, n: conns.size });
+  const again = ms => { clearTimeout(retry); if (!dead) retry = setTimeout(start, ms); };
   async function start() {
     let Peer;
     try { Peer = await loadPeer(); } catch { tell('offline'); return again(5000); }
+    if (dead) return;
     try { peer?.destroy(); } catch { }
     tell('start');
-    const p = peer = new Peer(PREFIX + code, peerOpts());
+    const p = peer = new Peer(prefix + code, peerOpts());
     p.on('open', () => { save(); tell(conns.size ? 'on' : 'wait'); });
     p.on('connection', c => {
-      c.on('open', () => { conns.add(c); tell('on'); try { c.send({ hello: 1 }); } catch { } });
-      c.on('data', d => { if (typeof d === 'string') onData(d); });
-      const gone = () => { conns.delete(c); if (p === peer) tell(conns.size ? 'on' : 'wait'); };
+      c.on('open', () => { conns.add(c); tell('on'); onOpen(c); });
+      c.on('data', d => onMsg(c, d));
+      const gone = () => { if (!conns.delete(c)) return; if (p === peer) tell(conns.size ? 'on' : 'wait'); };
       c.on('close', gone); c.on('error', gone);
     });
-    p.on('disconnected', () => { if (p === peer && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch { again(3000); } }, 2000); });
+    p.on('disconnected', () => { if (p === peer && !p.destroyed && !dead) setTimeout(() => { try { p.reconnect(); } catch { again(3000); } }, 2000); });
     p.on('error', e => {
-      if (p !== peer) return;
+      if (p !== peer || dead) return;
       if (e.type === 'unavailable-id') { code = newCode(); return again(200); }   // Code schon vergeben → neuer Code
       if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(e.type)) { tell('offline'); again(5000); }
     });
   }
   start();
-  return { get code() { return code; } };
+  const send = (c, d) => { try { if (c.open) c.send(d); } catch { } };
+  return {
+    get code() { return code; }, get count() { return conns.size; },
+    send, broadcast(d) { conns.forEach(c => send(c, d)); },
+    stop() { dead = true; clearTimeout(retry); conns.forEach(c => { try { c.close(); } catch { } }); try { peer?.destroy(); } catch { } try { localStorage.removeItem(key); } catch { } },
+  };
 }
 
-// ---------- Eingabe-Seite: mit dem Code verbinden und den Spielstand schicken ----------
+// ---------- Allgemein: mit einem Code verbinden ----------
 // onState(status, code): 'off' | 'connecting' | 'on' | 'notfound' | 'offline' | 'lost'
-export function tvClient(getJson, onState) {
+export function peerClient({ prefix, onState, onOpen = () => { }, onMsg = () => { } }) {
   let peer = null, conn = null, code = null, want = false, retry = null, timer = null;
   const tell = s => onState(s, code);
   function stop() {
@@ -86,18 +93,30 @@ export function tvClient(getJson, onState) {
       if (!want || !peer?.open) { if (want) { tell('offline'); retry = setTimeout(dial, 5000); } return; }
     }
     try { conn?.close(); } catch { }
-    const c = conn = peer.connect(PREFIX + code, { reliable: true });
+    const c = conn = peer.connect(prefix + code, { reliable: true });
     timer = setTimeout(() => { if (want && c === conn && !c.open) { tell('notfound'); try { c.close(); } catch { } retry = setTimeout(dial, 4000); } }, 10000);
-    c.on('open', () => { clearTimeout(timer); tell('on'); send(getJson()); });
-    c.on('data', d => { if (d && d.hello) send(getJson()); });
+    c.on('open', () => { clearTimeout(timer); tell('on'); onOpen(send); });
+    c.on('data', d => onMsg(d, send));
     c.on('close', () => { if (want && c === conn) { tell('lost'); retry = setTimeout(dial, 2000); } });
     c.on('error', () => { });
   }
-  function send(json) { try { if (conn && conn.open) conn.send(json); } catch { } }
+  function send(d) { try { if (conn && conn.open) { conn.send(d); return true; } } catch { } return false; }
   return {
     connect(c) { stop(); code = cleanCode(c); want = true; tell('connecting'); dial(); },
     disconnect() { stop(); code = null; tell('off'); },
     send,
-    get code() { return code; },
+    get code() { return code; }, get open() { return !!conn?.open; },
   };
 }
+
+// ---------- TV: Code zeigen und auf Eingabe-Geräte warten ----------
+export function tvHost(onData, onState) {
+  return peerHost({ prefix: PREFIX, key: 'gs-tvcode', onState, onOpen: c => { try { c.send({ hello: 1 }); } catch { } }, onMsg: (c, d) => { if (typeof d === 'string') onData(d); } });
+}
+// ---------- Eingabe-Gerät: mit dem TV verbinden und den Spielstand schicken ----------
+export function tvClient(getJson, onState) {
+  return peerClient({ prefix: PREFIX, onState, onOpen: send => send(getJson()), onMsg: (d, send) => { if (d && d.hello) send(getJson()); } });
+}
+
+// ---------- Turnier mit mehreren Tablets ----------
+export const CUP = 'gameshot-cup-';

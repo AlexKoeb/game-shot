@@ -13,7 +13,7 @@ export function renderTV(root, data) {
   if (!data || data.mode === 'idle') return idle(root);
   if (data.mode === 'x01' && data.game) return x01(root, data);
   if (data.mode === 'training' && data.tg) return training(root, data.tg);
-  if (data.mode === 'tourney' && data.T) return tourney(root, data.T);
+  if (data.mode === 'tourney' && data.T) return tourney(root, data.T, data.live || {});
   idle(root);
 }
 
@@ -80,7 +80,7 @@ function training(root, tg) {
 }
 
 // ---------- Turnier: Boards, Tabelle / Gruppen, Turnierbaum ----------
-function tourney(root, T) {
+function tourney(root, T, lv = {}) {
   const pr = TO.progress(T), champ = TO.champion(T), md = T.cfg.mode, nm = id => esc(TO.nameOf(T, id));
   const head = `<div class="tvhead">🏆 ${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
   if (champ != null) {
@@ -88,7 +88,7 @@ function tourney(root, T) {
     return;
   }
   const live = T.matches.filter(m => m.status === 'live').sort((a, b) => a.board - b.board), next = TO.queue(T).slice(0, 4);
-  const left = `<div class="tvt-boards">${live.map(m => `<div class="tvt-b"><small>${esc(TO.boardName(T, m.board))} · ${esc(TO.matchLabel(T, m))}</small><div><b>${nm(m.a)}</b><i>gegen</i><b>${nm(m.b)}</b></div></div>`).join('')}
+  const left = `<div class="tvt-boards">${live.map(m => `<div class="tvt-b"><small>${esc(TO.boardName(T, m.board))} · ${esc(TO.matchLabel(T, m))}</small><div><b>${nm(m.a)}${lv[m.id] ? ` <em>${lv[m.id].rem[0]}</em>` : ''}</b><i>${lv[m.id] ? `Legs ${lv[m.id].legs[0]} : ${lv[m.id].legs[1]}` : 'gegen'}</i><b>${nm(m.b)}${lv[m.id] ? ` <em>${lv[m.id].rem[1]}</em>` : ''}</b></div></div>`).join('')}
     ${next.length ? `<div class="tvt-next"><small>Als Nächstes</small>${next.map(m => `<div>${nm(m.a)} – ${nm(m.b)}</div>`).join('')}</div>` : ''}</div>`;
   const table = (rows, adv) => `<table class="tvt-tab"><thead><tr><th></th><th></th><th>Sp</th><th>Legs</th><th>Pkt</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
   let right;

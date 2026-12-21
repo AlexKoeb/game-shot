@@ -5,7 +5,7 @@ import * as V from './voice.js';
 import { botVisit, sigmaFor, BOT_LEVELS } from './bot.js';
 import { aggregate, playerNames, DAY } from './stats.js';
 import { renderTV } from './tv.js';
-import { tvHost, tvClient, cleanCode } from './link.js';
+import { tvHost, tvClient, cleanCode, peerHost, peerClient, CUP } from './link.js';
 import * as TO from './tourney.js';
 import { TRAININGS, state as tstate, optKey, optText, defaults as tdefaults, isBetter, unitOf } from './training.js';
 
@@ -202,8 +202,9 @@ function rematch() {
 function render() {
   if (TV) return;
   document.body.dataset.view = view;
-  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tnew' ? viewTNew() : view === 'tour' && tour ? viewTour() : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
+  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tnew' ? viewTNew() : view === 'tour' ? (tour ? viewTour() : isClient() ? viewCupWait() : viewHome()) : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
   if (view === 'game') setTimeout(maybeBot, 0);
+  cupLiveTick();
   tvSend();
 }
 
@@ -213,7 +214,7 @@ let tvWin = null, tvConn = null, tvLastJson = '';
 function tvPayload() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
-  if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour };
+  if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll() };
   if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
   return { mode: 'idle' };
 }
@@ -467,7 +468,137 @@ function viewResult(g = game, past = false) {
 const K_TOUR = 'gs-tourney', K_TARCH = 'gs-tarchive', K_TDRAFT = 'gs-tdraft';
 let tour = load(K_TOUR, null);
 const tdraft = Object.assign({ name: '', players: ['', ''], mode: 'liga', start: 501, inMode: 'straight', outMode: 'double', firstTo: 2, finalTo: 0, rueck: false, groups: 2, adv: 2, koN: 4, boards: 1 }, load(K_TDRAFT, {}));
-const saveTour = () => store(K_TOUR, tour);
+// ---------- Mehrere Tablets: eine Turnierleitung, beliebig viele Board-Tablets ----------
+// Die Turnierleitung hat das Turnier. Board-Tablets bekommen eine Kopie und schicken nur Aktionen (Ergebnis, Live-Stand …).
+const DEV = load('gs-dev', null) || (() => { const d = Math.random().toString(36).slice(2, 7); store('gs-dev', d); return d; })();
+let cupMode = load('gs-cupmode', null);   // { role: 'host' } oder { role: 'client', code }
+let cup = null, cupc = null, cupRemoteLive = {};
+const cupLive = {};                        // Live-Stände der Board-Tablets (nur bei der Leitung)
+const isClient = () => cupMode?.role === 'client';
+if (isClient()) tour = load('gs-cupmirror', null);
+const saveTour = () => store(isClient() ? 'gs-cupmirror' : K_TOUR, tour);
+function liveSnap(g) {
+  const tm = g?.cfg.tmatch, m = tm && tour && tour.id === tm.tid && TO.M(tour, tm.mid); if (!m || g.finishedAt) return null;
+  const s = replay(g), ix = id => tm.order.indexOf(id);
+  return { legs: [s.legs[ix(m.a)], s.legs[ix(m.b)]], rem: [s.rem[ix(m.a)], s.rem[ix(m.b)]], turn: tm.order[s.turn] };
+}
+function liveAll() {
+  if (isClient()) return cupRemoteLive;
+  const all = { ...cupLive }, own = liveSnap(game); if (own) all[game.cfg.tmatch.mid] = own;
+  return all;
+}
+function tAct(a) {
+  if (isClient()) {
+    if (a.t === 'result') { const p = load('gs-cuppending', []); p.push(a); store('gs-cuppending', p); }
+    const sent = cupc?.send({ act: a });
+    if (!sent && a.t !== 'live' && a.t !== 'result') { ui.ttoast = 'Keine Verbindung zur Turnierleitung – bitte kurz warten und nochmal.'; render(); }
+    return;
+  }
+  applyAct(a); if (a.t !== 'live') saveTour(); cupPush();
+}
+function applyAct(a) {
+  if (!tour) return;
+  const m = a.mid != null ? TO.M(tour, a.mid) : null;
+  switch (a.t) {
+    case 'result':
+      if (!m) return;
+      if (a.gameId) {
+        if (m.gameId === a.gameId && m.status === 'done') return;          // schon da
+        if (m.a !== a.a || m.b !== a.b) return;                            // Spiel hat sich inzwischen geändert
+        TO.setResult(tour, m, a.legs, a.stats, { gameId: a.gameId, first: a.first, dev: null });
+      } else TO.setResult(tour, m, a.legs, a.keep ? m.stats : null, a.keep ? { dev: null } : { gameId: null, dev: null });
+      delete cupLive[m.id]; break;
+    case 'unresult': if (m && m.gameId === a.gameId) { Object.assign(m, { status: 'live', legs: null, stats: null, gameId: null }); TO.update(tour); } break;
+    case 'reopen': if (m) { TO.reopen(tour, m); delete cupLive[m.id]; } break;
+    case 'defer': if (m) { TO.deferMatch(tour, m); m.dev = null; delete cupLive[m.id]; } break;
+    case 'boards': TO.setBoards(tour, a.n); break;
+    case 'claim': if (m && m.status === 'live') { m.first = a.first; m.dev = a.dev; } break;
+    case 'live': if (m && m.status === 'live') { if (a.snap) cupLive[m.id] = a.snap; else delete cupLive[m.id]; } break;
+  }
+}
+let cupLastPush = '';
+function cupPush() {
+  if (!cup) return;
+  const json = JSON.stringify({ cup: tour, live: liveAll() });
+  if (json === cupLastPush) return; cupLastPush = json;
+  cup.broadcast(json);
+}
+// Live-Stand des eigenen Turnierspiels weitergeben (Leitung: an die Tablets, Tablet: an die Leitung)
+let liveLast = '';
+function cupLiveTick() {
+  if (!game?.cfg.tmatch || !tour) return;
+  const snap = liveSnap(game), j = JSON.stringify(snap);
+  if (j === liveLast) return; liveLast = j;
+  if (isClient()) cupc?.send({ act: { t: 'live', mid: game.cfg.tmatch.mid, snap } }); else cupPush();
+}
+function cupStart() {
+  cupMode = { role: 'host' }; store('gs-cupmode', cupMode);
+  cup = peerHost({ prefix: CUP, key: 'gs-cupcode',
+    onState: st => { ui.cup = st; if (view === 'tour') render(); },
+    onOpen: c => { cupLastPush = ''; cup.send(c, JSON.stringify({ cup: tour, live: liveAll() })); },
+    onMsg: (c, d) => {
+      if (!d?.act) return;
+      applyAct(d.act); if (d.act.t !== 'live') saveTour(); cupPush();
+      if (view === 'tour' || view === 'tres') render(); else tvSend();
+    } });
+}
+function cupStop() { cup?.stop(); cup = null; ui.cup = null; cupMode = null; store('gs-cupmode', null); render(); }
+function cupJoin(code) {
+  code = cleanCode(code);
+  if (code.length !== 4) { ui.cupErr = 'Bitte den 4-stelligen Code der Turnierleitung eingeben.'; return render(); }
+  if (game && !game.finishedAt && game.cfg.tmatch && !confirm('Hier läuft noch ein Turnierspiel. Trotzdem wechseln?')) return;
+  ui.cupErr = ''; ui.cupcode = '';
+  cupMode = { role: 'client', code }; store('gs-cupmode', cupMode);
+  tour = load('gs-cupmirror', null); if (tour && tour._code !== code) tour = null;
+  cupConnect(); view = 'tour'; render();
+}
+function cupConnect() {
+  cupc?.disconnect();
+  cupc = peerClient({ prefix: CUP,
+    onState: st => { ui.cupc = st; if (['tour', 'tres', 'tstart', 'home'].includes(view)) render(); },
+    onOpen: send => { load('gs-cuppending', []).forEach(a => send({ act: a })); liveLast = ''; cupLiveTick(); },
+    onMsg: d => {
+      let x; try { x = typeof d === 'string' ? JSON.parse(d) : d; } catch { return; }
+      if (!x?.cup) return;
+      tour = x.cup; tour._code = cupMode.code; cupRemoteLive = x.live || {}; saveTour();
+      // Erledigte oder überholte Ergebnisse aus der Warteschlange nehmen
+      store('gs-cuppending', load('gs-cuppending', []).filter(a => { const m = TO.M(tour, a.mid); return m && m.a === a.a && m.b === a.b && !(m.status === 'done' && m.gameId === a.gameId); }));
+      if (['tour', 'tres', 'tstart', 'home'].includes(view)) render(); else tvSend();
+    } });
+  cupc.connect(cupMode.code);
+}
+function cupLeave() {
+  if (!confirm('Turnier auf diesem Tablet verlassen? Das Turnier bei der Turnierleitung bleibt unverändert.')) return;
+  cupc?.disconnect(); cupc = null; cupMode = null; store('gs-cupmode', null); store('gs-cupmirror', null); store('gs-cuppending', null);
+  tour = load(K_TOUR, null); view = 'home'; render();
+}
+const CUPTXT = { connecting: 'Verbinde …', on: 'Verbunden ✓', notfound: 'Turnierleitung nicht gefunden – läuft sie noch? Ich versuche es weiter …', offline: 'Keine Internetverbindung – ich versuche es weiter …', lost: 'Verbindung verloren – verbinde neu …' };
+function cupCard() {
+  if (isClient()) {
+    const pend = load('gs-cuppending', []).length;
+    return `<section class="card cupcard"><div class="tbh"><b>📱 Board-Tablet</b><span class="${ui.cupc === 'on' ? 'okmsg' : 'muted'}">${esc(CUPTXT[ui.cupc] || '')}</span></div>
+      <p class="muted small">Verbunden mit der Turnierleitung (Code ${esc(cupMode.code)}). Ergebnisse von hier gehen automatisch dorthin.${pend ? ` <b>${pend} Ergebnis${pend > 1 ? 'se' : ''} wartet auf Verbindung.</b>` : ''}</p>
+      <button class="link" data-act="cupleave">Turnier auf diesem Tablet verlassen</button></section>`;
+  }
+  if (cup) {
+    const st = ui.cup || {};
+    return `<section class="card cupcard host"><div class="tbh"><b>📱 Weitere Tablets</b><span class="muted">${st.n ? `${st.n} verbunden` : st.status === 'offline' ? 'keine Internetverbindung' : 'noch keins verbunden'}</span></div>
+      <div class="cupcode">${st.status === 'start' || !st.code ? '····' : esc(st.code)}</div>
+      <p class="muted small">Auf dem anderen Tablet: Game Shot → 🏆 Turnier → „Bei einem Turnier mitzählen“ → diesen Code eingeben.</p>
+      <button class="link" data-act="cupstop">Keine weiteren Tablets mehr</button></section>`;
+  }
+  return `<button class="big" data-act="cupstart">📱 Weitere Tablets verbinden<small>z. B. ein Tablet pro Board – alle zählen ins selbe Turnier</small></button>`;
+}
+function viewCupJoin() {
+  return `<section class="card"><h2>📱 Bei einem Turnier mitzählen</h2>
+    <p class="muted small">Für ein zweites Tablet: Code von der Turnierleitung eingeben.</p>
+    <div class="codein"><input data-cupcode inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Code" value="${esc(ui.cupcode || '')}"><button class="primary" data-act="cupjoin">Verbinden</button></div>
+    ${ui.cupErr ? `<div class="errmsg">${esc(ui.cupErr)}</div>` : ''}</section>`;
+}
+function viewCupWait() {
+  return `<main class="page"><header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Turnier</h1><span></span></header>
+    ${cupCard()}<p class="muted center">Warte auf das Turnier von der Turnierleitung …</p></main>`;
+}
 const saveDraft = () => store(K_TDRAFT, tdraft);
 const tname = id => TO.nameOf(tour, id);
 const tplayer = id => TO.P(tour, id);
@@ -490,6 +621,7 @@ function viewTNew() {
   if (!err) { const T = TO.createTourney(cfg, pl, 1); const pr = TO.progress(T); info = `${pl.length} Spieler · ${pr.total} Spiele${T.cfg.size ? ` · K.-o. mit ${T.cfg.size}` : ''}`; }
   return `<main class="page">
     <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Turnier einrichten</h1><span></span></header>
+    ${viewCupJoin()}
     <section class="card"><h2>Name des Turniers</h2><input data-tdname value="${esc(tdraft.name)}" maxlength="40" placeholder="z. B. Neujahrsturnier"></section>
     <section class="card">
       <h2>Spieler <small>(${pl.length})</small></h2>
@@ -531,7 +663,7 @@ function tCreate() {
   if (tour) tArchive();
   tour = TO.createTourney({ ...cfg, name: cfg.name || 'Turnier' }, pl, Math.floor(Math.random() * 1e9));
   const recent = load(K.players, []); store(K.players, [...new Set([...pl.filter(p => !p.bot).map(p => p.name), ...recent])].slice(0, 30));
-  saveTour(); ui.ttab = 'boards'; view = 'tour'; window.scrollTo(0, 0); render();
+  saveTour(); cupPush(); ui.ttab = 'boards'; view = 'tour'; window.scrollTo(0, 0); render();
 }
 function tArchive() { const a = load(K_TARCH, []); a.unshift(tour); store(K_TARCH, a.slice(0, 20)); tour = null; saveTour(); }
 
@@ -570,13 +702,15 @@ function viewTour() {
     body = `${Array.from({ length: T.cfg.boards }, (_, i) => {
       const b = i + 1, m = live.find(x => x.board === b);
       if (!m) return `<section class="card tboard free"><div class="tbh"><b>${esc(TO.boardName(T, b))}</b><span class="muted">frei</span></div>${champ == null ? '<p class="muted small">Wartet, bis Spieler frei sind.</p>' : ''}</section>`;
-      const here = countingHere(m);
+      const here = countingHere(m), lv = liveAll()[m.id], other = m.dev && m.dev !== DEV && !here;
       return `<section class="card tboard"><div class="tbh"><b>${esc(TO.boardName(T, b))}</b><span class="muted">${esc(TO.matchLabel(T, m))} · ${legsTxt(TO.ftOf(T, m))}</span></div>
         ${vs(m)}
-        <div class="row wide">${here ? `<button class="primary" data-act="resume">▶ Weiter zählen</button>` : `<button class="primary" data-tplay="${m.id}">▶ Hier zählen</button>`}<button data-tres="${m.id}">Ergebnis eintragen</button></div>
+        ${lv ? `<div class="tlive">Legs <b>${lv.legs[0]} : ${lv.legs[1]}</b> · Rest <b>${lv.rem[0]}</b> – <b>${lv.rem[1]}</b></div>` : ''}
+        ${other ? `<div class="muted small center">📱 wird an einem anderen Tablet gezählt</div>` : ''}
+        <div class="row wide">${here ? `<button class="primary" data-act="resume">▶ Weiter zählen</button>` : `<button class="${other ? '' : 'primary'}" data-tplay="${m.id}">▶ ${other ? 'Doch hier zählen' : 'Hier zählen'}</button>`}<button data-tres="${m.id}">Ergebnis eintragen</button></div>
         ${here ? '' : `<button class="link" data-tdefer="${m.id}">Später spielen</button>`}</section>`;
     }).join('')}
-    <div class="row tbcount"><span class="muted">Boards:</span><button class="icon" data-act="tbminus" aria-label="Board weniger">−</button><b>${T.cfg.boards}</b><button class="icon" data-act="tbplus" aria-label="Board mehr">+</button></div>
+    ${isClient() ? '' : `<div class="row tbcount"><span class="muted">Boards:</span><button class="icon" data-act="tbminus" aria-label="Board weniger">−</button><b>${T.cfg.boards}</b><button class="icon" data-act="tbplus" aria-label="Board mehr">+</button></div>`}
     ${next.length ? `<section class="card"><h2>Als Nächstes</h2>${next.map(tMatchRow).join('')}</section>` : ''}`;
   } else if (tab === 'table') {
     body = md === 'gruppen' ? T.groups.map((g, i) => `<section class="card"><h2>${TO.groupName(i)}</h2>${tStandTable(TO.standings(T, g), T.cfg.adv)}</section>`).join('')
@@ -597,7 +731,8 @@ function viewTour() {
     ${ui.ttoast ? `<div class="okmsg center">${esc(ui.ttoast)}</div>` : ''}
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
     ${body}
-    <button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>
+    ${cupCard()}
+    ${isClient() ? '' : `<button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>`}
   </main>`;
 }
 
@@ -621,8 +756,8 @@ function tResSave() {
   const m = TO.M(tour, ui.tm.mid), legs = ui.tm.legs.slice();
   const keep = m.status === 'done' && m.legs && m.legs[0] === legs[0] && m.legs[1] === legs[1];
   if (!keep && TO.isKO(m) && m.status === 'done' && nextStarted(m) && !confirm('Die nächste K.-o.-Runde hat schon begonnen. Ändert sich der Sieger, wird das folgende Spiel zurückgesetzt. Trotzdem ändern?')) return;
-  TO.setResult(tour, m, legs, keep ? m.stats : null, keep ? {} : { gameId: null });
-  saveTour(); view = 'tour'; render();
+  tAct({ t: 'result', mid: m.id, legs, keep });
+  view = 'tour'; render();
 }
 function nextStarted(m) { const nx = tour.matches.find(x => TO.isKO(x) && x.kr === m.kr + 1 && x.slot === Math.floor(m.slot / 2)); return nx && nx.status === 'done'; }
 
@@ -645,7 +780,7 @@ function tBegin(first) {
   const m = TO.M(tour, ui.tm.mid);
   if (game && !game.finishedAt && game.events.length && !countingHere(m) && !confirm('Ein anderes Spiel läuft noch und wird abgebrochen. Trotzdem starten?')) return;
   const order = first === m.b ? [m.b, m.a] : [m.a, m.b];
-  m.first = order[0]; saveTour();
+  tAct({ t: 'claim', mid: m.id, first: order[0], dev: DEV });
   startGame({ start: tour.cfg.start, inMode: tour.cfg.inMode, outMode: tour.cfg.outMode, legs: TO.ftOf(tour, m), sets: 0,
     players: order.map(id => { const p = tplayer(id); return p.bot ? { name: p.name, bot: p.bot } : { name: p.name }; }),
     tmatch: { tid: tour.id, mid: m.id, order }, tlabel: `${tour.cfg.name ? tour.cfg.name + ' · ' : ''}${TO.matchLabel(tour, m)} · ${TO.boardName(tour, m.board)}` });
@@ -655,14 +790,15 @@ function tourResult(g) {
   const tm = g.cfg.tmatch; if (!tm || !tour || tour.id !== tm.tid) return;
   const m = TO.M(tour, tm.mid); if (!m || m.a == null) return;
   const s = replay(g), ix = id => tm.order.indexOf(id), two = f => [f(ix(m.a)), f(ix(m.b))];
-  TO.setResult(tour, m, two(i => s.totalLegs[i]), { pts: two(i => s.stats[i].pts), darts: two(i => s.stats[i].darts), n180: two(i => s.stats[i].n180), hi: two(i => s.stats[i].hi) }, { gameId: g.id, first: tm.order[0] });
-  saveTour();
+  const legs = two(i => s.totalLegs[i]);
+  tAct({ t: 'result', mid: m.id, a: m.a, b: m.b, legs, stats: { pts: two(i => s.stats[i].pts), darts: two(i => s.stats[i].darts), n180: two(i => s.stats[i].n180), hi: two(i => s.stats[i].hi) }, gameId: g.id, first: tm.order[0] });
+  return legs;
 }
 // Rückgängig nach Spielende: Ergebnis wieder aus dem Turnier nehmen
 function tourUnresult(g) {
   const tm = g.cfg.tmatch; if (!tm || !tour || tour.id !== tm.tid) return;
   const m = TO.M(tour, tm.mid); if (!m || m.gameId !== g.id) return;
-  Object.assign(m, { status: 'live', legs: null, stats: null, gameId: null }); TO.update(tour); saveTour();
+  tAct({ t: 'unresult', mid: m.id, gameId: g.id });
 }
 // Dartbot gegen Dartbot: sofort ausspielen
 function tSimulate(m) {
@@ -674,7 +810,7 @@ function tSimulate(m) {
     g.events.push({ score: r.score, darts: r.darts, dd: g.cfg.outMode !== 'single' ? r.dd : null, bust: r.bust, d: darts.slice(0, r.darts) });
   }
   g.finishedAt = Date.now();
-  tourResult(g); ui.ttoast = `🤖 ${TO.nameOf(tour, m.a)} – ${TO.nameOf(tour, m.b)}: ${m.legs[0]} : ${m.legs[1]}`;
+  const legs = tourResult(g) || ['?', '?']; ui.ttoast = `🤖 ${TO.nameOf(tour, m.a)} – ${TO.nameOf(tour, m.b)}: ${legs[0]} : ${legs[1]}`;
   render();
 }
 
@@ -1059,7 +1195,7 @@ app.addEventListener('click', e => {
   if (d.ttab !== undefined) { ui.ttab = d.ttab; ui.ttoast = ''; return render(); }
   if (d.tplay !== undefined) return tPlay(+d.tplay);
   if (d.tfirst !== undefined) return tBegin(+d.tfirst);
-  if (d.tdefer !== undefined) { TO.deferMatch(tour, TO.M(tour, +d.tdefer)); saveTour(); return render(); }
+  if (d.tdefer !== undefined) { tAct({ t: 'defer', mid: +d.tdefer }); return render(); }
   if (d.tres !== undefined) { const m = TO.M(tour, +d.tres); ui.tm = { mid: m.id, legs: m.legs ? m.legs.slice() : [null, null] }; view = 'tres'; window.scrollTo(0, 0); return render(); }
   if (d.tleg !== undefined) { const ft = TO.ftOf(tour, TO.M(tour, ui.tm.mid)), i = +d.tleg, v = +d.tlv; ui.tm.legs[i] = v; if (v < ft && ui.tm.legs[1 - i] == null) ui.tm.legs[1 - i] = ft; else if (v === ft && ui.tm.legs[1 - i] === ft) ui.tm.legs[1 - i] = null; return render(); }
   if (d.qslot !== undefined) {
@@ -1121,7 +1257,7 @@ app.addEventListener('click', e => {
     case 'tvopen': return tvOpen();
     case 'tvcast': return tvCast();
     case 'tvlink': return tvLink();
-    case 'tourney': stopBot(); view = tour ? 'tour' : 'tnew'; ui.ttoast = ''; window.scrollTo(0, 0); return render();
+    case 'tourney': stopBot(); view = tour || isClient() ? 'tour' : 'tnew'; ui.ttoast = ''; window.scrollTo(0, 0); return render();
     case 'tour': stopBot(); view = tour ? 'tour' : 'home'; return render();
     case 'tdpadd': tdraft.players.push(''); saveDraft(); render(); app.querySelector(`[data-tdp="${tdraft.players.length - 1}"]`)?.focus(); return;
     case 'tdpbot': tdraft.players.push({ bot: [...tdraft.players].reverse().find(isBot)?.bot || 50 }); saveDraft(); return render();
@@ -1129,10 +1265,14 @@ app.addEventListener('click', e => {
       tdraft.players = [...tdraft.players.filter(p => isBot(p) || String(p).trim()), ...add]; if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
     case 'tcreate': return tCreate();
     case 'tend': if (tour.finishedAt || confirm('Turnier beenden? Es wird archiviert und du kannst ein neues anlegen.')) { tArchive(); view = 'tnew'; window.scrollTo(0, 0); render(); } return;
-    case 'tbminus': TO.setBoards(tour, tour.cfg.boards - 1); saveTour(); return render();
-    case 'tbplus': TO.setBoards(tour, tour.cfg.boards + 1); saveTour(); return render();
+    case 'tbminus': tAct({ t: 'boards', n: tour.cfg.boards - 1 }); return render();
+    case 'tbplus': tAct({ t: 'boards', n: tour.cfg.boards + 1 }); return render();
+    case 'cupstart': cupStart(); return render();
+    case 'cupstop': if (confirm('Verbindung zu den anderen Tablets beenden?')) cupStop(); return;
+    case 'cupjoin': return cupJoin(ui.cupcode || app.querySelector('[data-cupcode]')?.value);
+    case 'cupleave': return cupLeave();
     case 'tressave': return tResSave();
-    case 'tresclear': if (confirm('Ergebnis löschen? Das Spiel kommt wieder in die Warteschlange.')) { TO.reopen(tour, TO.M(tour, ui.tm.mid)); saveTour(); view = 'tour'; render(); } return;
+    case 'tresclear': if (confirm('Ergebnis löschen? Das Spiel kommt wieder in die Warteschlange.')) { tAct({ t: 'reopen', mid: ui.tm.mid }); view = 'tour'; render(); } return;
     case 'tvunlink': return tvUnlink();
     case 'stats': stopBot(); view = 'stats'; histGame = null; window.scrollTo(0, 0); return render();
     case 'dblall': sv.allDbl = !sv.allDbl; return render();
@@ -1168,6 +1308,7 @@ function startFromSetup() {
 }
 app.addEventListener('input', e => {
   if (e.target.dataset.pname !== undefined) setup.players[+e.target.dataset.pname] = e.target.value;
+  if (e.target.dataset.cupcode !== undefined) { ui.cupcode = e.target.value = cleanCode(e.target.value); if (ui.cupcode.length === 4) cupJoin(ui.cupcode); return; }
   if (e.target.dataset.tdname !== undefined) { tdraft.name = e.target.value; saveDraft(); }
   if (e.target.dataset.tdp !== undefined) { tdraft.players[+e.target.dataset.tdp] = e.target.value; saveDraft(); }
   if (e.target.dataset.tvcode !== undefined) { ui.tvcode = e.target.value = cleanCode(e.target.value); if (ui.tvcode.length === 4) tvLink(); }
@@ -1212,4 +1353,5 @@ if (TV) startTV();
 else {
   if (view === 'game') keepAwake(); render();
   const saved = load('gs-tvlink', null); if (saved) linkStart(saved);
+  if (cupMode?.role === 'host' && tour) cupStart(); else if (isClient()) cupConnect();
 }
