@@ -416,3 +416,6 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .tvkp{background:var(--panel);border:.4vh solid var(--line);border-radius:3vh;padding:3vh 1vw;display:flex;flex-direction:column;align-items:center;gap:1vh}
 .tvkp.act{border-color:var(--accent);box-shadow:0 0 6vh rgba(255,90,54,.25)}.tvkp.out{opacity:.35}
 .tvkp b{font-size:12vh;line-height:1;font-weight:900}.tvkp span{font-size:4vh;font-weight:700}.tvkp em{font-style:normal;font-size:3.6vh}
+/* Turnier-Archiv */
+.tarchrow{width:100%}.tah{display:flex;align-items:center;gap:10px;width:100%}.tah b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tah .muted{font-size:.75em;font-weight:500}
+.clublogo.mini{height:32px;width:32px;object-fit:contain}

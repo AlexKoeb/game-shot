@@ -202,7 +202,7 @@ function rematch() {
 function render() {
   if (TV) return;
   document.body.dataset.view = view;
-  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tnew' ? viewTNew() : view === 'tour' ? (tour ? viewTour() : isClient() ? viewCupWait() : viewHome()) : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
+  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tarch' ? viewTArch() : view === 'tarchone' ? viewTArchOne() : view === 'tnew' ? viewTNew() : view === 'tour' ? (tour ? viewTour() : isClient() ? viewCupWait() : viewHome()) : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
   if (view === 'game') setTimeout(maybeBot, 0);
   cupLiveTick();
   tvSend();
@@ -688,6 +688,7 @@ function viewTNew() {
   return `<main class="page">
     <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Turnier einrichten</h1><span></span></header>
     ${viewCupJoin()}
+    ${load(K_TARCH, []).length ? `<button class="big" data-act="tarch">📚 Frühere Turniere<small>${load(K_TARCH, []).length} gespeichert – ansehen oder nochmal so anlegen</small></button>` : ''}
     <section class="card"><h2>Name des Turniers</h2><input data-tdname value="${esc(tdraft.name)}" maxlength="40" placeholder="z. B. Neujahrsturnier"></section>
     <section class="card">
       <h2>Spieler <small>(${pl.length})</small></h2>
@@ -739,10 +740,35 @@ function tArchive() { const a = load(K_TARCH, []); a.unshift(tour); store(K_TARC
 const countingHere = m => game && !game.finishedAt && game.cfg.tmatch?.tid === tour?.id && game.cfg.tmatch.mid === m.id;
 function vs(m) { return `<span class="tvs"><b>${esc(tname(m.a))}</b><i>gegen</i><b>${esc(tname(m.b))}</b></span>`; }
 function resTxt(m) { return m.status === 'done' && m.legs ? `<b class="tres">${m.legs[0]} : ${m.legs[1]}</b>` : ''; }
+let tRO = false, tArchId = null;
+function viewTArch() {
+  const a = load(K_TARCH, []);
+  return `<main class="page">
+    <header class="bar"><button class="icon" data-act="tourney" aria-label="Zurück">‹</button><h1>📚 Frühere Turniere</h1><span></span></header>
+    ${a.length ? a.map(T => { const w = TO.champion(T), pr = TO.progress(T); return `<button class="big tarchrow" data-tarch="${esc(T.id)}">
+      <span class="tah">${T.cfg.club?.logo ? clubLogo(T.cfg.club, 'mini') : ''}<b>${esc(T.cfg.name || 'Turnier')}</b><span class="muted">${fmtDate(T.finishedAt || T.createdAt).split(',')[0]}</span></span>
+      <small>${w != null ? `🏆 ${esc(TO.nameOf(T, w))}` : `nicht beendet (${pr.done}/${pr.total} Spiele)`} · ${T.players.length} Spieler · ${TO.MODES[T.cfg.mode].name}</small></button>`; }).join('')
+    : '<p class="muted center">Noch keine früheren Turniere. Ein Turnier kommt hierher, sobald du ein neues anlegst oder es beendest.</p>'}
+    <p class="muted small center">Gespeichert werden die letzten 20 Turniere auf diesem Gerät.</p>
+  </main>`;
+}
+function viewTArchOne() {
+  const T = load(K_TARCH, []).find(x => x.id === tArchId); if (!T) { view = 'tarch'; return viewTArch(); }
+  const keep = tour; tour = T; tRO = true;
+  try { return viewTour(); } finally { tour = keep; tRO = false; }
+}
+function tArchCopy() {
+  const T = load(K_TARCH, []).find(x => x.id === tArchId); if (!T) return;
+  const c = T.cfg;
+  Object.assign(tdraft, { name: c.name || '', mode: c.mode, start: c.start, inMode: c.inMode, outMode: c.outMode, firstTo: c.firstTo, finalTo: c.finalTo || 0, rueck: !!c.rueck, groups: c.groups, adv: c.adv, koN: c.koN, boards: c.boards,
+    players: T.players.map(p => p.bot ? { bot: p.bot } : p.name) });
+  if (c.est) Object.assign(tdraft, { estLo: c.est.lo, estHi: c.est.hi, estPause: c.est.pause });
+  saveDraft(); view = 'tnew'; window.scrollTo(0, 0); render();
+}   // Archiv: nur ansehen
 function tMatchRow(m) {
   const done = m.status === 'done', bye = m.a === TO.BYE || m.b === TO.BYE;
   const wA = done && m.legs[0] > m.legs[1], wB = done && m.legs[1] > m.legs[0];
-  return `<button class="tmrow ${done ? 'done' : ''} ${m.status === 'live' ? 'live' : ''}" ${TO.playable(m) ? `data-tres="${m.id}"` : 'disabled'}>
+  return `<button class="tmrow ${done ? 'done' : ''} ${m.status === 'live' ? 'live' : ''}" ${TO.playable(m) && !tRO ? `data-tres="${m.id}"` : 'disabled'}>
     <span class="tml">${esc(TO.matchLabel(tour, m))}${m.status === 'live' ? ` · <em>${esc(TO.boardName(tour, m.board))}</em>` : ''}</span>
     <span class="tmn ${wA ? 'w' : ''}">${esc(tname(m.a))}</span><span class="tmr">${done ? `${m.legs[0]} : ${m.legs[1]}` : bye ? 'Freilos' : '–'}</span><span class="tmn r ${wB ? 'w' : ''}">${esc(tname(m.b))}</span></button>`;
 }
@@ -757,13 +783,13 @@ function tBracket() {
     ${ko.filter(m => m.kr === r).sort((x, y) => x.slot - y.slot).map(m => {
       const done = m.status === 'done', w = TO.koWinner(m);
       const line = (id, l) => `<div class="bp ${w != null && w === id && id !== TO.BYE ? 'w' : ''} ${id === TO.BYE ? 'bye' : ''}"><span>${esc(tname(id))}</span><b>${done ? l : ''}</b></div>`;
-      return `<button class="bm ${m.status}" ${TO.playable(m) ? `data-tres="${m.id}"` : 'disabled'}>${line(m.a, m.legs?.[0])}${line(m.b, m.legs?.[1])}</button>`;
+      return `<button class="bm ${m.status}" ${TO.playable(m) && !tRO ? `data-tres="${m.id}"` : 'disabled'}>${line(m.a, m.legs?.[0])}${line(m.b, m.legs?.[1])}</button>`;
     }).join('')}</div></div>`).join('')}</div>`;
 }
 function viewTour() {
   const T = tour, md = T.cfg.mode, pr = TO.progress(T), champ = TO.champion(T);
-  const tabs = [['boards', 'Boards'], ...(md === 'ko' ? [] : [['table', md === 'gruppen' ? 'Gruppen' : 'Tabelle']]), ...(md === 'liga' ? [] : [['tree', 'Turnierbaum']]), ['all', 'Alle Spiele']];
-  const tab = tabs.some(([k]) => k === ui.ttab) ? ui.ttab : 'boards';
+  const tabs = [...(tRO ? [] : [['boards', 'Boards']]), ...(md === 'ko' ? [] : [['table', md === 'gruppen' ? 'Gruppen' : 'Tabelle']]), ...(md === 'liga' ? [] : [['tree', 'Turnierbaum']]), ['all', 'Alle Spiele']];
+  const tab = tabs.some(([k]) => k === ui.ttab) ? ui.ttab : tabs[0][0];
   let body = '';
   if (tab === 'boards') {
     const live = T.matches.filter(m => m.status === 'live'), next = TO.queue(T).slice(0, 8);
@@ -792,16 +818,17 @@ function viewTour() {
     body = groups.map(g => `<section class="card"><h2>${esc(g.k)}</h2>${g.ms.map(tMatchRow).join('')}</section>`).join('') + '<p class="muted small center">Tippe auf ein Spiel, um das Ergebnis einzutragen oder zu ändern.</p>';
   }
   return `<main class="page tour">
-    <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>${esc(T.cfg.name || 'Turnier')}</h1><span class="small muted">${pr.done}/${pr.total}</span></header>
+    <header class="bar"><button class="icon" data-act="${tRO ? 'tarch' : 'home'}" aria-label="Zurück">‹</button><h1>${esc(T.cfg.name || 'Turnier')}</h1><span class="small muted">${tRO ? fmtDate(T.finishedAt || T.createdAt).split(',')[0] : `${pr.done}/${pr.total}`}</span></header>
     ${clubHead(T.cfg.club)}
     <div class="tprog"><i style="width:${pr.total ? pr.done / pr.total * 100 : 0}%"></i></div>
-    <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}${tourEta(T) ? `<br>${tourEta(T)}` : ''}</p>
+    <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}${!tRO && tourEta(T) ? `<br>${tourEta(T)}` : ''}${tRO ? `<br>${T.players.length} Spieler${T.startedAt && T.finishedAt ? ` · Dauer ${TO.fmtDur((T.finishedAt - T.startedAt) / 6e4)}` : ''}${!T.finishedAt ? ' · nicht zu Ende gespielt' : ''}` : ''}</p>
     ${champ != null ? `<section class="winner"><div class="cup">🏆</div><div class="muted">Turniersieger</div><div class="wname">${esc(tname(champ))}</div></section>` : ''}
     ${ui.ttoast ? `<div class="okmsg center">${esc(ui.ttoast)}</div>` : ''}
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
     ${body}
-    ${cupCard()}
-    ${isClient() ? '' : `<button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>`}
+    ${tRO ? `<div class="row wide"><button class="big primary" data-act="tarchcopy">Nochmal so anlegen<small>gleiche Spieler und Einstellungen</small></button><button class="big" data-act="tarchdel">Löschen</button></div>`
+    : `${cupCard()}<button class="big ghost" data-act="tarch">📚 Frühere Turniere<small>${load(K_TARCH, []).length} gespeichert</small></button>`}
+    ${isClient() || tRO ? '' : `<button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>`}
   </main>`;
 }
 
@@ -1270,6 +1297,7 @@ app.addEventListener('click', e => {
   if (d.pup !== undefined) { const i = +d.pup; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; return render(); }
   if (d.precent !== undefined) { if (setup.players.length < 8) setup.players.push(d.precent); return render(); }
   if (d.kt !== undefined && view === 'tgame' && tg && !tg.finishedAt) return tPush({ t: +d.kt });
+  if (d.tarch !== undefined) { tArchId = d.tarch; ui.ttab = ''; view = 'tarchone'; window.scrollTo(0, 0); return render(); }
   if (d.tdk !== undefined) { const v = d.tdv; tdraft[d.tdk] = isNaN(+v) ? v : +v; saveDraft(); return render(); }
   if (d.tdpdel !== undefined) { tdraft.players.splice(+d.tdpdel, 1); if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
   if (d.tdrecent !== undefined) { const i = tdraft.players.findIndex(p => p === ''); if (i >= 0) tdraft.players[i] = d.tdrecent; else tdraft.players.push(d.tdrecent); saveDraft(); return render(); }
@@ -1345,6 +1373,9 @@ app.addEventListener('click', e => {
     case 'tdbulk': { const add = (app.querySelector('#tdbulk')?.value || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).map(x => x.slice(0, 20));
       tdraft.players = [...tdraft.players.filter(p => isBot(p) || String(p).trim()), ...add]; if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
     case 'tcreate': return tCreate();
+    case 'tarch': view = 'tarch'; window.scrollTo(0, 0); return render();
+    case 'tarchcopy': return tArchCopy();
+    case 'tarchdel': if (confirm('Dieses Turnier endgültig löschen?')) { store(K_TARCH, load(K_TARCH, []).filter(x => x.id !== tArchId)); view = 'tarch'; render(); } return;
     case 'tend': if (tour.finishedAt || confirm('Turnier beenden? Es wird archiviert und du kannst ein neues anlegen.')) { tArchive(); view = 'tnew'; window.scrollTo(0, 0); render(); } return;
     case 'tbminus': tAct({ t: 'boards', n: tour.cfg.boards - 1 }); return render();
     case 'tbplus': tAct({ t: 'boards', n: tour.cfg.boards + 1 }); return render();
