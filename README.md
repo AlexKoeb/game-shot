@@ -13,6 +13,7 @@ Dart-Zähler mit Training, Dartbot, Statistik und Zuschauer-Anzeige für den TV.
 - **Dartbot** von Ø 25 bis Ø 110
 - **Verlauf & Statistik**: Schnitt-Verlauf, Doppelquote je Feld, Score-Bereiche
 - **Training**: Around the Clock, Bob's 27, Shanghai, Checkout-Leiter, Doppel-Runde, Halve-It, Cricket, Scoring
+- **Turnier**: Jeder gegen jeden, Liga + K.-o., Gruppen + K.-o., K.-o.-System (mit Freilosen); mehrere Boards mit automatischer Verteilung, Spiele direkt zählen oder Ergebnis eintragen, Tabelle, Gruppen, Turnierbaum, Dartbots als Teilnehmer, TV-Ansicht
 - **Zuschauer-Anzeige**: per Code (wie bei Dartsliebe), als zweites Fenster (Kabel, AirPlay, Miracast) oder per Cast
 
 ## Verbindung per Code
@@ -26,6 +27,7 @@ Der TV öffnet `…/tv/` und bekommt einen Code. Das Eingabe-Gerät verbindet si
 | `js/main.js` | Oberfläche und Ablauf |
 | `js/x01.js`, `js/checkout.js` | X01-Spiellogik, Checkout-Wege |
 | `js/training.js` | Trainingsspiele |
+| `js/tourney.js` | Turnier-Logik (Modi, Spielplan, Tabelle, K.-o.-Baum, Boards) |
 | `js/bot.js` | Dartbot (Wurf-Streuung auf echter Scheibe) |
 | `js/stats.js` | Statistik aus dem Verlauf |
 | `js/voice.js` | Ansagen, eigene Stimme |

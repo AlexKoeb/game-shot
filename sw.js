@@ -1,6 +1,6 @@
 // Service Worker: hält die App offline verfügbar. Bei jeder Änderung der Dateien VERSION erhöhen.
-const VERSION = 'gs-v12';
-const FILES = ['./', 'index.html', 'styles.css', 'js/main.js', 'js/x01.js', 'js/checkout.js', 'js/voice.js', 'js/bot.js', 'js/stats.js', 'js/training.js', 'js/tv.js', 'js/link.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'gs-v13';
+const FILES = ['./', 'index.html', 'styles.css', 'js/main.js', 'js/x01.js', 'js/checkout.js', 'js/voice.js', 'js/bot.js', 'js/stats.js', 'js/training.js', 'js/tv.js', 'js/link.js', 'js/tourney.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

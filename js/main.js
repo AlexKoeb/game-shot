@@ -6,6 +6,7 @@ import { botVisit, sigmaFor, BOT_LEVELS } from './bot.js';
 import { aggregate, playerNames, DAY } from './stats.js';
 import { renderTV } from './tv.js';
 import { tvHost, tvClient, cleanCode } from './link.js';
+import * as TO from './tourney.js';
 import { TRAININGS, state as tstate, optKey, optText, defaults as tdefaults, isBetter, unitOf } from './training.js';
 
 // ---------- Speicher (nur im Browser dieses Geräts) ----------
@@ -100,6 +101,7 @@ function addVisit(ev) {
   if (after.winner !== null) {
     game.finishedAt = Date.now(); persist();
     const hist = load(K.history, []); hist.unshift(game); store(K.history, hist.slice(0, 200));
+    tourResult(game);
     announce(['match', 'name:' + name], `Game Shot … und das Match für ${name}!`); view = 'result';
   } else if (after.legJustEnded) {
     ui.toast = { text: `Game Shot! Leg für ${name}`, until: Date.now() + 1600 };
@@ -159,6 +161,7 @@ function undo() {
   // Würfe des Dartbots mit zurücknehmen, bis wieder ein Mensch dran ist
   const humans = game.cfg.players.some(p => !p.bot);
   while (humans && game.events.length && game.cfg.players[st().turn].bot) game.events.pop();
+  if (game.finishedAt) tourUnresult(game);
   game.finishedAt = null; persist();
   const hist = load(K.history, []); if (hist[0] && hist[0].id === game.id) { hist.shift(); store(K.history, hist); }
   view = 'game'; ui.msg = ''; botHold = humans && game.cfg.players[st().turn].bot; render();
@@ -199,7 +202,7 @@ function rematch() {
 function render() {
   if (TV) return;
   document.body.dataset.view = view;
-  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : viewHome();
+  app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tnew' ? viewTNew() : view === 'tour' && tour ? viewTour() : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
   if (view === 'game') setTimeout(maybeBot, 0);
   tvSend();
 }
@@ -210,6 +213,7 @@ let tvWin = null, tvConn = null, tvLastJson = '';
 function tvPayload() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
+  if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour };
   if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
   return { mode: 'idle' };
 }
@@ -282,8 +286,8 @@ function viewTvHelp() {
 }
 function startTV() {
   document.body.dataset.view = 'tv'; document.title = 'Game Shot – TV';
-  let seen = '';
-  const show = json => { if (!json || json === seen) return; seen = json; try { renderTV(app, JSON.parse(json)); } catch { } };
+  let seen = '', busy = false, paint = () => { };
+  const show = json => { if (!json || json === seen) return; seen = json; try { const d = JSON.parse(json); busy = d.mode !== 'idle'; renderTV(app, d); paint(); } catch { } };
   show(localStorage.getItem('gs-tv') || '{"mode":"idle"}');
   window.addEventListener('message', e => { if (e.data?.gs === 'tv') show(e.data.json); });
   window.addEventListener('storage', e => { if (e.key === 'gs-tv' && e.newValue) show(e.newValue); });
@@ -291,13 +295,17 @@ function startTV() {
   // Eigenständig geöffnet (z. B. im Browser des Smart-TV): Code zeigen und auf das Eingabe-Gerät warten
   if (!window.opener && !navigator.presentation?.receiver) {
     const badge = document.createElement('div'); badge.id = 'tvcode'; document.body.append(badge);
-    tvHost(show, ({ code, status }) => {
-      badge.className = status === 'on' ? 'small' : '';
-      document.body.classList.toggle('tvwait', status !== 'on');
-      badge.innerHTML = status === 'on' ? `TV-Code <b>${code}</b>`
+    // Klein in der Ecke, sobald verbunden oder schon etwas angezeigt wird
+    let last = { code: '', status: 'start' };
+    paint = () => {
+      const { code, status } = last, small = status === 'on' || busy;
+      badge.className = small ? 'small' : '';
+      document.body.classList.toggle('tvwait', !small);
+      badge.innerHTML = small ? (status === 'offline' ? 'offline' : `TV-Code <b>${code}</b>`)
         : status === 'offline' ? `<span>Keine Verbindung zum Internet – versuche es weiter …</span>`
         : `<span>Code am Eingabe-Gerät eingeben</span><b>${status === 'start' ? '····' : code}</b><span class="muted">Game Shot → 📺 Zuschauer-Anzeige → Mit Code verbinden</span>`;
-    });
+    };
+    tvHost(show, st => { last = st; paint(); });
   }
   navigator.presentation?.receiver?.connectionList.then(list => {
     const hook = c => { c.onmessage = m => show(m.data); };
@@ -320,7 +328,7 @@ function viewHome() {
       <button class="big ${running ? '' : 'primary'}" data-act="newgame">Neues Spiel<small>X01 – 301, 501, 701 …</small></button>
       ${last ? `<button class="big" data-act="quick">Schnellstart<small>${last.start} · ${esc(last.players.join(' · '))}</small></button>` : ''}
       <button class="big" data-act="training">Training<small>${Object.values(TRAININGS).map(t => t.name).join(' · ')}</small></button>
-      <button class="big soon" disabled>Turnier<small>kommt bald</small></button>
+      <button class="big" data-act="tourney">🏆 Turnier<small>${tour ? (tour.finishedAt ? `${esc(tour.cfg.name)} · Sieger: ${esc(TO.nameOf(tour, TO.champion(tour)))}` : `${esc(tour.cfg.name)} · ${TO.progress(tour).done}/${TO.progress(tour).total} Spiele`) : 'Liga, Gruppen, K.-o. – mit mehreren Boards'}</small></button>
       <button class="big" data-act="stats">Verlauf & Statistik<small>${load(K.history, []).length} Spiele gespeichert</small></button>
       <button class="big" data-act="tvhelp">📺 Zuschauer-Anzeige<small>${ui.link === 'on' ? `Verbunden mit TV ${esc(ui.linkCode)} ✓` : 'Spielstand groß auf TV oder zweitem Bildschirm'}</small></button>
       <button class="big ghost" data-act="settings">Einstellungen</button>
@@ -375,8 +383,8 @@ function viewGame() {
   }).join('');
   const toast = ui.toast && ui.toast.until > Date.now() ? `<div class="toast">${esc(ui.toast.text)}</div>` : '';
   return `<main class="game">
-    <header class="bar g"><button class="icon" data-act="home" aria-label="Pause, zur Startseite">‹</button>
-      <h1>${cfg.start} · ${{ double: 'DO', single: 'SO', master: 'MO' }[cfg.outMode]}${cfg.inMode === 'double' ? ' · DI' : ''} · ${cfg.sets ? `FT ${cfg.sets} Sätze à ${cfg.legs}` : `First to ${cfg.legs}`}</h1>
+    <header class="bar g"><button class="icon" data-act="${cfg.tmatch && tour ? 'tour' : 'home'}" aria-label="Pause, zurück">‹</button>
+      <h1>${cfg.tmatch && tour ? `<small class="tlabel">${esc(TO.matchLabel(tour, TO.M(tour, cfg.tmatch.mid) || {}))}</small> ` : ''}${cfg.start} · ${{ double: 'DO', single: 'SO', master: 'MO' }[cfg.outMode]}${cfg.inMode === 'double' ? ' · DI' : ''} · ${cfg.sets ? `FT ${cfg.sets} Sätze à ${cfg.legs}` : `First to ${cfg.legs}`}</h1>
       <button class="icon" data-act="mute" aria-pressed="${!settings.voice}" aria-label="Ansage ${settings.voice ? 'ausschalten' : 'einschalten'}">${settings.voice ? '🔊' : '🔇'}</button>
       <button class="icon" data-act="undo" aria-label="Rückgängig" ${game.events.length || ui.darts.length || ui.prompt ? '' : 'disabled'}>↶</button></header>
     <section class="board n${Math.min(cfg.players.length, 4)}">${cards}</section>
@@ -450,8 +458,224 @@ function viewResult(g = game, past = false) {
       <tbody>${rows.map(([l, f]) => `<tr><td>${l}</td>${cfg.players.map((_, i) => `<td>${f(i)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
     ${past ? `<p class="muted center">${cfg.start} · ${{ double: 'Double Out', single: 'Single Out', master: 'Master Out' }[cfg.outMode]}${cfg.inMode === 'double' ? ' · Double In' : ''} · ${cfg.sets ? `First to ${cfg.sets} Sätze` : `First to ${cfg.legs}`} · ${Math.max(1, Math.round((g.finishedAt - g.startedAt) / 6e4))} Min.</p>
     <div class="row wide"><button class="big primary" data-act="histagain">Nochmal so spielen</button><button class="big" data-act="histdel">Spiel löschen</button></div>`
+    : g.cfg.tmatch ? `<button class="big primary" data-act="tour">Zurück zum Turnier<small>Ergebnis ist eingetragen</small></button>`
     : `<div class="row wide"><button class="big primary" data-act="rematch">Revanche</button><button class="big" data-act="newgame">Neues Spiel</button></div>`}
   </main>`;
+}
+
+// ---------- Turnier ----------
+const K_TOUR = 'gs-tourney', K_TARCH = 'gs-tarchive', K_TDRAFT = 'gs-tdraft';
+let tour = load(K_TOUR, null);
+const tdraft = Object.assign({ name: '', players: ['', ''], mode: 'liga', start: 501, inMode: 'straight', outMode: 'double', firstTo: 2, finalTo: 0, rueck: false, groups: 2, adv: 2, koN: 4, boards: 1 }, load(K_TDRAFT, {}));
+const saveTour = () => store(K_TOUR, tour);
+const saveDraft = () => store(K_TDRAFT, tdraft);
+const tname = id => TO.nameOf(tour, id);
+const tplayer = id => TO.P(tour, id);
+const legsTxt = ft => ft === 1 ? '1 Leg' : `First to ${ft}`;
+function draftPlayers() {
+  return tdraft.players.map((p, i) => isBot(p) ? { name: botName(tdraft.players, i), bot: p.bot } : { name: String(p || '').trim() }).filter(p => p.name);
+}
+function draftCfg() {
+  const { name, mode, start, inMode, outMode, firstTo, finalTo, rueck, groups, adv, koN, boards } = tdraft;
+  return { name: name.trim(), mode, start, inMode, outMode, firstTo, finalTo: mode === 'liga' ? 0 : finalTo, rueck, groups, adv, koN, boards };
+}
+function tseg(key, vals, label = v => v) {
+  return `<div class="seg">${vals.map(v => `<button data-td="${key}" data-tdv="${v}" aria-pressed="${tdraft[key] === v}">${label(v)}</button>`).join('')}</div>`;
+}
+function viewTNew() {
+  const pl = draftPlayers(), cfg = draftCfg(), err = TO.checkSetup(cfg, pl.length);
+  const names = pl.map(p => p.name), dupl = names.find((n, i) => names.indexOf(n) !== i);
+  const recent = load(K.players, []).filter(n => !tdraft.players.includes(n)).slice(0, 16);
+  let info = '';
+  if (!err) { const T = TO.createTourney(cfg, pl, 1); const pr = TO.progress(T); info = `${pl.length} Spieler · ${pr.total} Spiele${T.cfg.size ? ` · K.-o. mit ${T.cfg.size}` : ''}`; }
+  return `<main class="page">
+    <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Turnier einrichten</h1><span></span></header>
+    <section class="card"><h2>Name des Turniers</h2><input data-tdname value="${esc(tdraft.name)}" maxlength="40" placeholder="z. B. Neujahrsturnier"></section>
+    <section class="card">
+      <h2>Spieler <small>(${pl.length})</small></h2>
+      <ol class="plist">${tdraft.players.map((p, i) => `<li>${isBot(p)
+        ? `<div class="botrow"><span class="botname">🤖 ${botName(tdraft.players, i)}</span><label class="botlvl">Ø <select data-tdbot="${i}">${BOT_LEVELS.map(l => `<option value="${l}" ${l === p.bot ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`
+        : `<input data-tdp="${i}" value="${esc(p)}" maxlength="20" placeholder="Name ${i + 1}" aria-label="Name Spieler ${i + 1}">`}
+        <button class="icon" data-tdpdel="${i}" aria-label="Entfernen">✕</button></li>`).join('')}</ol>
+      <div class="row"><button data-act="tdpadd">+ Spieler</button><button data-act="tdpbot">+ 🤖 Dartbot</button></div>
+      ${recent.length ? `<div class="chips"><span class="muted">Zuletzt:</span>${recent.map(n => `<button class="chip" data-tdrecent="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <details class="bulk"><summary>Viele Namen auf einmal eintragen</summary>
+        <textarea id="tdbulk" rows="5" placeholder="Ein Name pro Zeile (oder mit Komma getrennt)"></textarea>
+        <button data-act="tdbulk">Namen übernehmen</button></details>
+      ${dupl ? `<div class="errmsg">„${esc(dupl)}“ steht doppelt drin – bitte unterscheidbar machen.</div>` : ''}
+    </section>
+    <section class="card">
+      <h2>Modus</h2>${tseg('mode', Object.keys(TO.MODES), v => TO.MODES[v].name)}
+      <p class="muted small">${TO.MODES[tdraft.mode].help}</p>
+      ${tdraft.mode === 'gruppen' ? `<h2>Gruppen</h2>${tseg('groups', [2, 3, 4, 6, 8])}<h2>Pro Gruppe weiter</h2>${tseg('adv', [1, 2, 4], v => v === 1 ? 'nur Gruppensieger' : `die besten ${v}`)}` : ''}
+      ${tdraft.mode === 'ligako' ? `<h2>In die K.-o.-Runde kommen</h2>${tseg('koN', [2, 4, 8, 16], v => v === 2 ? 'Top 2 (nur Finale)' : `Top ${v}`)}` : ''}
+      ${tdraft.mode === 'liga' || tdraft.mode === 'gruppen' || tdraft.mode === 'ligako' ? `<label class="tog"><input type="checkbox" data-tdtog="rueck" ${tdraft.rueck ? 'checked' : ''}> Hin- und Rückspiel</label>` : ''}
+    </section>
+    <section class="card">
+      <h2>Startpunkte</h2>${tseg('start', [301, 501, 701])}
+      <h2>Check-out</h2>${tseg('outMode', ['double', 'single', 'master'], v => ({ double: 'Double Out', single: 'Single Out', master: 'Master Out' }[v]))}
+      <h2>Check-in</h2>${tseg('inMode', ['straight', 'double'], v => v === 'double' ? 'Double In' : 'Straight In')}
+      <h2>Legs pro Spiel</h2>${tseg('firstTo', [1, 2, 3, 4, 5], legsTxt)}
+      ${tdraft.mode !== 'liga' ? `<h2>Finale</h2>${tseg('finalTo', [0, 2, 3, 4, 5, 6, 7], v => v ? legsTxt(v) : 'wie die anderen')}` : ''}
+    </section>
+    <section class="card"><h2>Boards (Dartscheiben)</h2>${tseg('boards', [1, 2, 3, 4, 5, 6, 8])}
+      <p class="muted small">Gespielt wird gleichzeitig auf allen Boards. Die Spiele werden automatisch verteilt.</p></section>
+    ${err ? `<div class="errmsg center">${esc(err)}</div>` : `<p class="muted center">${info}</p>`}
+    <button class="big primary" data-act="tcreate" ${err || dupl ? 'disabled' : ''}>Turnier starten</button>
+  </main>`;
+}
+function tCreate() {
+  const pl = draftPlayers(), cfg = draftCfg();
+  if (TO.checkSetup(cfg, pl.length)) return render();
+  if (tour && !tour.finishedAt && !confirm('Das laufende Turnier wird beendet und archiviert. Neues Turnier starten?')) return;
+  if (tour) tArchive();
+  tour = TO.createTourney({ ...cfg, name: cfg.name || 'Turnier' }, pl, Math.floor(Math.random() * 1e9));
+  const recent = load(K.players, []); store(K.players, [...new Set([...pl.filter(p => !p.bot).map(p => p.name), ...recent])].slice(0, 30));
+  saveTour(); ui.ttab = 'boards'; view = 'tour'; window.scrollTo(0, 0); render();
+}
+function tArchive() { const a = load(K_TARCH, []); a.unshift(tour); store(K_TARCH, a.slice(0, 20)); tour = null; saveTour(); }
+
+// Läuft gerade ein Turnierspiel auf diesem Gerät?
+const countingHere = m => game && !game.finishedAt && game.cfg.tmatch?.tid === tour?.id && game.cfg.tmatch.mid === m.id;
+function vs(m) { return `<span class="tvs"><b>${esc(tname(m.a))}</b><i>gegen</i><b>${esc(tname(m.b))}</b></span>`; }
+function resTxt(m) { return m.status === 'done' && m.legs ? `<b class="tres">${m.legs[0]} : ${m.legs[1]}</b>` : ''; }
+function tMatchRow(m) {
+  const done = m.status === 'done', bye = m.a === TO.BYE || m.b === TO.BYE;
+  const wA = done && m.legs[0] > m.legs[1], wB = done && m.legs[1] > m.legs[0];
+  return `<button class="tmrow ${done ? 'done' : ''} ${m.status === 'live' ? 'live' : ''}" ${TO.playable(m) ? `data-tres="${m.id}"` : 'disabled'}>
+    <span class="tml">${esc(TO.matchLabel(tour, m))}${m.status === 'live' ? ` · <em>${esc(TO.boardName(tour, m.board))}</em>` : ''}</span>
+    <span class="tmn ${wA ? 'w' : ''}">${esc(tname(m.a))}</span><span class="tmr">${done ? `${m.legs[0]} : ${m.legs[1]}` : bye ? 'Freilos' : '–'}</span><span class="tmn r ${wB ? 'w' : ''}">${esc(tname(m.b))}</span></button>`;
+}
+function tStandTable(rows, adv = 0) {
+  const st = rows.some(r => r.darts);
+  return `<div class="tablewrap"><table class="stand"><thead><tr><th>#</th><th class="l">Spieler</th><th>Sp</th><th>S</th><th>N</th><th>Legs</th><th>Pkt</th>${st ? '<th>Ø</th>' : ''}</tr></thead><tbody>
+    ${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${r.p.bot ? '🤖 ' : ''}${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.s}</td><td>${r.n}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b></td>${st ? `<td>${r.darts ? r.avg.toFixed(1) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+function tBracket() {
+  const T = tour, R = Math.log2(T.cfg.size), ko = T.matches.filter(TO.isKO);
+  return `<div class="bracket">${Array.from({ length: R }, (_, r) => `<div class="bcol"><h3>${TO.koName(T, r)}</h3><div class="bms">
+    ${ko.filter(m => m.kr === r).sort((x, y) => x.slot - y.slot).map(m => {
+      const done = m.status === 'done', w = TO.koWinner(m);
+      const line = (id, l) => `<div class="bp ${w != null && w === id && id !== TO.BYE ? 'w' : ''} ${id === TO.BYE ? 'bye' : ''}"><span>${esc(tname(id))}</span><b>${done ? l : ''}</b></div>`;
+      return `<button class="bm ${m.status}" ${TO.playable(m) ? `data-tres="${m.id}"` : 'disabled'}>${line(m.a, m.legs?.[0])}${line(m.b, m.legs?.[1])}</button>`;
+    }).join('')}</div></div>`).join('')}</div>`;
+}
+function viewTour() {
+  const T = tour, md = T.cfg.mode, pr = TO.progress(T), champ = TO.champion(T);
+  const tabs = [['boards', 'Boards'], ...(md === 'ko' ? [] : [['table', md === 'gruppen' ? 'Gruppen' : 'Tabelle']]), ...(md === 'liga' ? [] : [['tree', 'Turnierbaum']]), ['all', 'Alle Spiele']];
+  const tab = tabs.some(([k]) => k === ui.ttab) ? ui.ttab : 'boards';
+  let body = '';
+  if (tab === 'boards') {
+    const live = T.matches.filter(m => m.status === 'live'), next = TO.queue(T).slice(0, 8);
+    body = `${Array.from({ length: T.cfg.boards }, (_, i) => {
+      const b = i + 1, m = live.find(x => x.board === b);
+      if (!m) return `<section class="card tboard free"><div class="tbh"><b>${esc(TO.boardName(T, b))}</b><span class="muted">frei</span></div>${champ == null ? '<p class="muted small">Wartet, bis Spieler frei sind.</p>' : ''}</section>`;
+      const here = countingHere(m);
+      return `<section class="card tboard"><div class="tbh"><b>${esc(TO.boardName(T, b))}</b><span class="muted">${esc(TO.matchLabel(T, m))} · ${legsTxt(TO.ftOf(T, m))}</span></div>
+        ${vs(m)}
+        <div class="row wide">${here ? `<button class="primary" data-act="resume">▶ Weiter zählen</button>` : `<button class="primary" data-tplay="${m.id}">▶ Hier zählen</button>`}<button data-tres="${m.id}">Ergebnis eintragen</button></div>
+        ${here ? '' : `<button class="link" data-tdefer="${m.id}">Später spielen</button>`}</section>`;
+    }).join('')}
+    <div class="row tbcount"><span class="muted">Boards:</span><button class="icon" data-act="tbminus" aria-label="Board weniger">−</button><b>${T.cfg.boards}</b><button class="icon" data-act="tbplus" aria-label="Board mehr">+</button></div>
+    ${next.length ? `<section class="card"><h2>Als Nächstes</h2>${next.map(tMatchRow).join('')}</section>` : ''}`;
+  } else if (tab === 'table') {
+    body = md === 'gruppen' ? T.groups.map((g, i) => `<section class="card"><h2>${TO.groupName(i)}</h2>${tStandTable(TO.standings(T, g), T.cfg.adv)}</section>`).join('')
+      : `<section class="card">${tStandTable(TO.standings(T), md === 'ligako' ? T.cfg.size : 0)}</section>`;
+    body += `<p class="muted small center">Sieg = 2 Punkte. Bei Gleichstand zählt die Leg-Differenz, dann die gewonnenen Legs, dann der Schnitt.${md !== 'liga' ? ' Grün = kommt weiter.' : ''}</p>`;
+  } else if (tab === 'tree') {
+    body = `${!T.koSeeds ? `<p class="muted center">Der Turnierbaum füllt sich, sobald die ${md === 'gruppen' ? 'Gruppenspiele' : 'Ligaspiele'} fertig sind.</p>` : ''}<section class="card scrollx">${tBracket()}</section>`;
+  } else {
+    const groups = [];
+    for (const m of T.matches) { if (m.a === TO.BYE || m.b === TO.BYE) continue; const k = TO.isKO(m) ? TO.koName(T, m.kr) : `Runde ${m.round}`; let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, ms: [] }); g.ms.push(m); }
+    body = groups.map(g => `<section class="card"><h2>${esc(g.k)}</h2>${g.ms.map(tMatchRow).join('')}</section>`).join('') + '<p class="muted small center">Tippe auf ein Spiel, um das Ergebnis einzutragen oder zu ändern.</p>';
+  }
+  return `<main class="page tour">
+    <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>${esc(T.cfg.name || 'Turnier')}</h1><span class="small muted">${pr.done}/${pr.total}</span></header>
+    <div class="tprog"><i style="width:${pr.total ? pr.done / pr.total * 100 : 0}%"></i></div>
+    <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}</p>
+    ${champ != null ? `<section class="winner"><div class="cup">🏆</div><div class="muted">Turniersieger</div><div class="wname">${esc(tname(champ))}</div></section>` : ''}
+    ${ui.ttoast ? `<div class="okmsg center">${esc(ui.ttoast)}</div>` : ''}
+    <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
+    ${body}
+    <button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>
+  </main>`;
+}
+
+// Ergebnis eintragen / ändern
+function viewTRes() {
+  const T = tour, m = TO.M(T, ui.tm.mid); if (!m) { view = 'tour'; return viewTour(); }
+  const ft = TO.ftOf(T, m), sel = ui.tm.legs, ok = sel[0] != null && sel[1] != null && (sel[0] === ft) !== (sel[1] === ft);
+  const pick = i => `<div class="seg">${Array.from({ length: ft + 1 }, (_, v) => `<button data-tleg="${i}" data-tlv="${v}" aria-pressed="${sel[i] === v}">${v}</button>`).join('')}</div>`;
+  const g = m.gameId ? load(K.history, []).find(x => x.id === m.gameId) : null;
+  return `<main class="page">
+    <header class="bar"><button class="icon" data-act="tour" aria-label="Zurück">‹</button><h1>Ergebnis</h1><span></span></header>
+    <p class="muted center">${esc(TO.matchLabel(T, m))} · ${legsTxt(ft)}</p>
+    <section class="card"><h2>${esc(tname(m.a))} – gewonnene Legs</h2>${pick(0)}<h2>${esc(tname(m.b))} – gewonnene Legs</h2>${pick(1)}
+      ${sel[0] != null && sel[1] != null && !ok ? `<div class="errmsg">Genau einer muss ${ft} Leg${ft > 1 ? 's' : ''} haben.</div>` : ''}</section>
+    ${g ? `<p class="muted small center">Gezählt mit Game Shot · Ø ${(m.stats.pts[0] / Math.max(1, m.stats.darts[0]) * 3).toFixed(1)} / ${(m.stats.pts[1] / Math.max(1, m.stats.darts[1]) * 3).toFixed(1)} · <button class="link" data-hist="${g.id}">Statistik ansehen</button></p>` : ''}
+    <button class="big primary" data-act="tressave" ${ok ? '' : 'disabled'}>Speichern</button>
+    ${m.status === 'done' ? `<button class="big ghost" data-act="tresclear">Ergebnis löschen</button>` : ''}
+  </main>`;
+}
+function tResSave() {
+  const m = TO.M(tour, ui.tm.mid), legs = ui.tm.legs.slice();
+  const keep = m.status === 'done' && m.legs && m.legs[0] === legs[0] && m.legs[1] === legs[1];
+  if (!keep && TO.isKO(m) && m.status === 'done' && nextStarted(m) && !confirm('Die nächste K.-o.-Runde hat schon begonnen. Ändert sich der Sieger, wird das folgende Spiel zurückgesetzt. Trotzdem ändern?')) return;
+  TO.setResult(tour, m, legs, keep ? m.stats : null, keep ? {} : { gameId: null });
+  saveTour(); view = 'tour'; render();
+}
+function nextStarted(m) { const nx = tour.matches.find(x => TO.isKO(x) && x.kr === m.kr + 1 && x.slot === Math.floor(m.slot / 2)); return nx && nx.status === 'done'; }
+
+// Spiel am Gerät zählen
+function viewTStart() {
+  const m = TO.M(tour, ui.tm.mid);
+  return `<main class="page">
+    <header class="bar"><button class="icon" data-act="tour" aria-label="Zurück">‹</button><h1>${esc(TO.boardName(tour, m.board))}</h1><span></span></header>
+    <p class="muted center">${esc(TO.matchLabel(tour, m))} · ${legsTxt(TO.ftOf(tour, m))}</p>
+    <section class="card"><h2>Wer hat das Ausbullen gewonnen?</h2><p class="muted small">Der Gewinner wirft im ersten Leg zuerst.</p>
+      <div class="row wide"><button class="big primary" data-tfirst="${m.a}">${esc(tname(m.a))}</button><button class="big primary" data-tfirst="${m.b}">${esc(tname(m.b))}</button></div></section>
+  </main>`;
+}
+function tPlay(mid) {
+  const m = TO.M(tour, mid), pa = tplayer(m.a), pb = tplayer(m.b);
+  if (pa.bot && pb.bot) return tSimulate(m);
+  ui.tm = { mid }; view = 'tstart'; render();
+}
+function tBegin(first) {
+  const m = TO.M(tour, ui.tm.mid);
+  if (game && !game.finishedAt && game.events.length && !countingHere(m) && !confirm('Ein anderes Spiel läuft noch und wird abgebrochen. Trotzdem starten?')) return;
+  const order = first === m.b ? [m.b, m.a] : [m.a, m.b];
+  m.first = order[0]; saveTour();
+  startGame({ start: tour.cfg.start, inMode: tour.cfg.inMode, outMode: tour.cfg.outMode, legs: TO.ftOf(tour, m), sets: 0,
+    players: order.map(id => { const p = tplayer(id); return p.bot ? { name: p.name, bot: p.bot } : { name: p.name }; }),
+    tmatch: { tid: tour.id, mid: m.id, order }, tlabel: `${tour.cfg.name ? tour.cfg.name + ' · ' : ''}${TO.matchLabel(tour, m)} · ${TO.boardName(tour, m.board)}` });
+}
+// Spiel fertig gezählt → Ergebnis ins Turnier
+function tourResult(g) {
+  const tm = g.cfg.tmatch; if (!tm || !tour || tour.id !== tm.tid) return;
+  const m = TO.M(tour, tm.mid); if (!m || m.a == null) return;
+  const s = replay(g), ix = id => tm.order.indexOf(id), two = f => [f(ix(m.a)), f(ix(m.b))];
+  TO.setResult(tour, m, two(i => s.totalLegs[i]), { pts: two(i => s.stats[i].pts), darts: two(i => s.stats[i].darts), n180: two(i => s.stats[i].n180), hi: two(i => s.stats[i].hi) }, { gameId: g.id, first: tm.order[0] });
+  saveTour();
+}
+// Rückgängig nach Spielende: Ergebnis wieder aus dem Turnier nehmen
+function tourUnresult(g) {
+  const tm = g.cfg.tmatch; if (!tm || !tour || tour.id !== tm.tid) return;
+  const m = TO.M(tour, tm.mid); if (!m || m.gameId !== g.id) return;
+  Object.assign(m, { status: 'live', legs: null, stats: null, gameId: null }); TO.update(tour); saveTour();
+}
+// Dartbot gegen Dartbot: sofort ausspielen
+function tSimulate(m) {
+  const order = Math.random() < 0.5 ? [m.a, m.b] : [m.b, m.a];
+  const g = newGame({ start: tour.cfg.start, inMode: tour.cfg.inMode, outMode: tour.cfg.outMode, legs: TO.ftOf(tour, m), sets: 0, players: order.map(id => ({ name: tplayer(id).name, bot: tplayer(id).bot })), tmatch: { tid: tour.id, mid: m.id, order } });
+  for (let guard = 0; guard < 3000; guard++) {
+    const s = replay(g); if (s.winner !== null) break;
+    const pl = g.cfg.players[s.turn], darts = botVisit(s.rem[s.turn], g.cfg, s.isIn[s.turn], sigmaFor(pl.bot)), r = evalDarts(s, g.cfg, darts);
+    g.events.push({ score: r.score, darts: r.darts, dd: g.cfg.outMode !== 'single' ? r.dd : null, bust: r.bust, d: darts.slice(0, r.darts) });
+  }
+  g.finishedAt = Date.now();
+  tourResult(g); ui.ttoast = `🤖 ${TO.nameOf(tour, m.a)} – ${TO.nameOf(tour, m.b)}: ${m.legs[0]} : ${m.legs[1]}`;
+  render();
 }
 
 // ---------- Training ----------
@@ -829,6 +1053,15 @@ app.addEventListener('click', e => {
   if (d.pdel !== undefined) { setup.players.splice(+d.pdel, 1); return render(); }
   if (d.pup !== undefined) { const i = +d.pup; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; return render(); }
   if (d.precent !== undefined) { if (setup.players.length < 8) setup.players.push(d.precent); return render(); }
+  if (d.td !== undefined) { const v = d.tdv; tdraft[d.td] = isNaN(+v) ? v : +v; saveDraft(); return render(); }
+  if (d.tdpdel !== undefined) { tdraft.players.splice(+d.tdpdel, 1); if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
+  if (d.tdrecent !== undefined) { const i = tdraft.players.findIndex(p => p === ''); if (i >= 0) tdraft.players[i] = d.tdrecent; else tdraft.players.push(d.tdrecent); saveDraft(); return render(); }
+  if (d.ttab !== undefined) { ui.ttab = d.ttab; ui.ttoast = ''; return render(); }
+  if (d.tplay !== undefined) return tPlay(+d.tplay);
+  if (d.tfirst !== undefined) return tBegin(+d.tfirst);
+  if (d.tdefer !== undefined) { TO.deferMatch(tour, TO.M(tour, +d.tdefer)); saveTour(); return render(); }
+  if (d.tres !== undefined) { const m = TO.M(tour, +d.tres); ui.tm = { mid: m.id, legs: m.legs ? m.legs.slice() : [null, null] }; view = 'tres'; window.scrollTo(0, 0); return render(); }
+  if (d.tleg !== undefined) { const ft = TO.ftOf(tour, TO.M(tour, ui.tm.mid)), i = +d.tleg, v = +d.tlv; ui.tm.legs[i] = v; if (v < ft && ui.tm.legs[1 - i] == null) ui.tm.legs[1 - i] = ft; else if (v === ft && ui.tm.legs[1 - i] === ft) ui.tm.legs[1 - i] = null; return render(); }
   if (d.qslot !== undefined) {
     const i = +d.qslot;
     if (ui.qsel === i) return;
@@ -888,6 +1121,18 @@ app.addEventListener('click', e => {
     case 'tvopen': return tvOpen();
     case 'tvcast': return tvCast();
     case 'tvlink': return tvLink();
+    case 'tourney': stopBot(); view = tour ? 'tour' : 'tnew'; ui.ttoast = ''; window.scrollTo(0, 0); return render();
+    case 'tour': stopBot(); view = tour ? 'tour' : 'home'; return render();
+    case 'tdpadd': tdraft.players.push(''); saveDraft(); render(); app.querySelector(`[data-tdp="${tdraft.players.length - 1}"]`)?.focus(); return;
+    case 'tdpbot': tdraft.players.push({ bot: [...tdraft.players].reverse().find(isBot)?.bot || 50 }); saveDraft(); return render();
+    case 'tdbulk': { const add = (app.querySelector('#tdbulk')?.value || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).map(x => x.slice(0, 20));
+      tdraft.players = [...tdraft.players.filter(p => isBot(p) || String(p).trim()), ...add]; if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
+    case 'tcreate': return tCreate();
+    case 'tend': if (tour.finishedAt || confirm('Turnier beenden? Es wird archiviert und du kannst ein neues anlegen.')) { tArchive(); view = 'tnew'; window.scrollTo(0, 0); render(); } return;
+    case 'tbminus': TO.setBoards(tour, tour.cfg.boards - 1); saveTour(); return render();
+    case 'tbplus': TO.setBoards(tour, tour.cfg.boards + 1); saveTour(); return render();
+    case 'tressave': return tResSave();
+    case 'tresclear': if (confirm('Ergebnis löschen? Das Spiel kommt wieder in die Warteschlange.')) { TO.reopen(tour, TO.M(tour, ui.tm.mid)); saveTour(); view = 'tour'; render(); } return;
     case 'tvunlink': return tvUnlink();
     case 'stats': stopBot(); view = 'stats'; histGame = null; window.scrollTo(0, 0); return render();
     case 'dblall': sv.allDbl = !sv.allDbl; return render();
@@ -923,10 +1168,15 @@ function startFromSetup() {
 }
 app.addEventListener('input', e => {
   if (e.target.dataset.pname !== undefined) setup.players[+e.target.dataset.pname] = e.target.value;
+  if (e.target.dataset.tdname !== undefined) { tdraft.name = e.target.value; saveDraft(); }
+  if (e.target.dataset.tdp !== undefined) { tdraft.players[+e.target.dataset.tdp] = e.target.value; saveDraft(); }
   if (e.target.dataset.tvcode !== undefined) { ui.tvcode = e.target.value = cleanCode(e.target.value); if (ui.tvcode.length === 4) tvLink(); }
 });
 app.addEventListener('change', e => {
   if (e.target.dataset.tname !== undefined) { const all = load(K.topts, {}), o = topts(tkind); o.names = o.names || []; o.names[+e.target.dataset.tname] = e.target.value; all[tkind] = o; store(K.topts, all); return; }
+  if (e.target.dataset.tdp !== undefined) return render();
+  if (e.target.dataset.tdbot !== undefined) { tdraft.players[+e.target.dataset.tdbot] = { bot: +e.target.value }; saveDraft(); return; }
+  if (e.target.dataset.tdtog !== undefined) { tdraft[e.target.dataset.tdtog] = e.target.checked; saveDraft(); return render(); }
   if (e.target.dataset.botlvl !== undefined) { setup.players[+e.target.dataset.botlvl] = { bot: +e.target.value }; return; }
   const t = e.target.dataset.tog; if (t) { settings[t] = e.target.checked; saveSettings(); }
   if (e.target.dataset.voice !== undefined) { settings.voiceName = e.target.value; saveSettings(); deviceSay('Game Shot … und das Leg!'); }

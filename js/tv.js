@@ -3,6 +3,7 @@
 import { replay, avg3 } from './x01.js';
 import { checkoutRoute, dartLabel } from './checkout.js';
 import { TRAININGS, state as tstate, optText, unitOf } from './training.js';
+import * as TO from './tourney.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const OUT = { double: 'Double Out', single: 'Single Out', master: 'Master Out' };
@@ -12,6 +13,7 @@ export function renderTV(root, data) {
   if (!data || data.mode === 'idle') return idle(root);
   if (data.mode === 'x01' && data.game) return x01(root, data);
   if (data.mode === 'training' && data.tg) return training(root, data.tg);
+  if (data.mode === 'tourney' && data.T) return tourney(root, data.T);
   idle(root);
 }
 
@@ -28,7 +30,7 @@ function flash(root, text, cls) {
 
 function x01(root, { game: g, live }) {
   const s = replay(g), cfg = g.cfg, n = cfg.players.length, done = s.winner !== null;
-  const fmt = `${cfg.start} · ${OUT[cfg.outMode]}${cfg.inMode === 'double' ? ' · Double In' : ''} · ${cfg.sets ? `First to ${cfg.sets} Sätze (à ${cfg.legs} Legs)` : `First to ${cfg.legs} Legs`}`;
+  const fmt = `${cfg.tlabel ? cfg.tlabel + ' · ' : ''}${cfg.start} · ${OUT[cfg.outMode]}${cfg.inMode === 'double' ? ' · Double In' : ''} · ${cfg.sets ? `First to ${cfg.sets} Sätze (à ${cfg.legs} Legs)` : `First to ${cfg.legs} Legs`}`;
   if (done) {
     const w = cfg.players[s.winner].name;
     root.innerHTML = `<div class="tv tvres"><div class="tvhead">${esc(fmt)}</div>
@@ -75,4 +77,28 @@ function training(root, tg) {
   root.innerHTML = `<div class="tv"><div class="tvhead">${t.icon} ${t.name}${optText(tg.kind, tg.opts) ? ' · ' + esc(optText(tg.kind, tg.opts)) : ''} <span class="muted">· ${pd} / ${pn}</span></div>
     ${body}
     <div class="tvfoot">${slots}<div class="tvinfo">${s.done ? `<b>${esc(s.winner ? s.winner + ' gewinnt' : unitOf(tg.kind, s.value))}</b> · ` : ''}${s.info.map(([l, v]) => `${esc(l)}: <b>${esc(v)}</b>`).join(' · ')}</div></div></div>`;
+}
+
+// ---------- Turnier: Boards, Tabelle / Gruppen, Turnierbaum ----------
+function tourney(root, T) {
+  const pr = TO.progress(T), champ = TO.champion(T), md = T.cfg.mode, nm = id => esc(TO.nameOf(T, id));
+  const head = `<div class="tvhead">🏆 ${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
+  if (champ != null) {
+    root.innerHTML = `<div class="tv tvres">${head}<div class="tvwin"><div class="cup">🏆</div><div class="muted">Turniersieger</div><b>${nm(champ)}</b></div></div>`;
+    return;
+  }
+  const live = T.matches.filter(m => m.status === 'live').sort((a, b) => a.board - b.board), next = TO.queue(T).slice(0, 4);
+  const left = `<div class="tvt-boards">${live.map(m => `<div class="tvt-b"><small>${esc(TO.boardName(T, m.board))} · ${esc(TO.matchLabel(T, m))}</small><div><b>${nm(m.a)}</b><i>gegen</i><b>${nm(m.b)}</b></div></div>`).join('')}
+    ${next.length ? `<div class="tvt-next"><small>Als Nächstes</small>${next.map(m => `<div>${nm(m.a)} – ${nm(m.b)}</div>`).join('')}</div>` : ''}</div>`;
+  const table = (rows, adv) => `<table class="tvt-tab"><thead><tr><th></th><th></th><th>Sp</th><th>Legs</th><th>Pkt</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
+  let right;
+  if (md !== 'liga' && T.koSeeds) {
+    const R = Math.log2(T.cfg.size), ko = T.matches.filter(TO.isKO);
+    right = `<div class="tvt-tree">${Array.from({ length: R }, (_, r) => `<div class="tvt-col"><h3>${TO.koName(T, r)}</h3><div class="tvt-ms">${ko.filter(m => m.kr === r).sort((a, b) => a.slot - b.slot).map(m => { const w = TO.koWinner(m), done = m.status === 'done';
+      const line = (id, l) => `<div class="${w != null && w === id && id !== TO.BYE ? 'w' : ''} ${id === TO.BYE ? 'bye' : ''}"><span>${nm(id)}</span><b>${done ? l : ''}</b></div>`;
+      return `<div class="tvt-m ${m.status}">${line(m.a, m.legs?.[0])}${line(m.b, m.legs?.[1])}</div>`; }).join('')}</div></div>`).join('')}</div>`;
+  } else if (md === 'gruppen') {
+    right = `<div class="tvt-groups" style="--g:${Math.min(T.groups.length, 4)}">${T.groups.map((g, i) => `<div><h3>${TO.groupName(i)}</h3>${table(TO.standings(T, g), T.cfg.adv)}</div>`).join('')}</div>`;
+  } else right = `<div class="tvt-single">${table(TO.standings(T), md === 'ligako' ? T.cfg.size : 0)}</div>`;
+  root.innerHTML = `<div class="tv tvtour">${head}<div class="tvt-main">${left}${right}</div></div>`;
 }
