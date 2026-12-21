@@ -5,6 +5,7 @@ import * as V from './voice.js';
 import { botVisit, sigmaFor, BOT_LEVELS } from './bot.js';
 import { aggregate, playerNames, DAY } from './stats.js';
 import { renderTV } from './tv.js';
+import { fitNums, fitBest, FIT } from './fit.js';
 import { tvHost, tvClient, cleanCode, peerHost, peerClient, CUP } from './link.js';
 import * as TO from './tourney.js';
 import { TRAININGS, state as tstate, optKey, optText, defaults as tdefaults, isBetter, unitOf } from './training.js';
@@ -16,7 +17,7 @@ const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 
 const QN = 12; // Anzahl Felder der Schnellleiste
 const DEFAULT_QUICK = [26, 41, 45, 60, 81, 85, 95, 100, 121, 140, 180, null];
-const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3 }, load(K.settings, {}));
+const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1 }, load(K.settings, {}));
 // feste Plätze: immer genau 12 Felder, leere Felder = null
 settings.quick = Array.from({ length: QN }, (_, i) => { const v = settings.quick[i]; return Number.isInteger(v) && v >= 0 && v <= 180 && !IMPOSSIBLE.has(v) ? v : null; });
 const saveSettings = () => store(K.settings, settings);
@@ -203,7 +204,7 @@ function render() {
   if (TV) return;
   document.body.dataset.view = view;
   app.innerHTML = view === 'game' ? viewGame() : view === 'result' ? viewResult() : view === 'setup' ? viewSetup() : view === 'settings' ? viewSettings() : view === 'record' ? viewRecord() : view === 'stats' ? viewStats() : view === 'training' ? viewTraining() : view === 'tsetup' ? viewTSetup() : view === 'tgame' ? viewTGame() : view === 'histgame' ? viewResult(histGame, true) : view === 'tvhelp' ? viewTvHelp() : view === 'tarch' ? viewTArch() : view === 'tarchone' ? viewTArchOne() : view === 'tnew' ? viewTNew() : view === 'tour' ? (tour ? viewTour() : isClient() ? viewCupWait() : viewHome()) : view === 'tres' && tour ? viewTRes() : view === 'tstart' && tour ? viewTStart() : viewHome();
-  if (view === 'game') setTimeout(maybeBot, 0);
+  if (view === 'game') { fitGame(); setTimeout(maybeBot, 0); }
   cupLiveTick();
   tvSend();
 }
@@ -383,23 +384,43 @@ function viewGame() {
     return `<div class="pcard ${act ? 'active' : ''}">
       <div class="pname">${esc(pl.name)}${s.starter === i ? '<span class="dot" title="Anwurf in diesem Leg"></span>' : ''}</div>
       <div class="pscore">${cfg.sets ? `<span>Sätze <b>${s.sets[i]}</b></span>` : ''}<span>Legs <b>${s.legs[i]}</b></span></div>
-      <div class="rem">${cfg.inMode === 'double' && !s.isIn[i] ? `<span class="in">D-In</span>` : ''}${s.rem[i]}</div>
+      <div class="rem">${cfg.inMode === 'double' && !s.isIn[i] ? `<span class="in">D-In</span>` : ''}<span class="fitn">${s.rem[i]}</span></div>
       <div class="pstat"><span>Ø ${avg3(sx).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
       <div class="last">${s.last[i].slice(-4).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
     </div>`;
   }).join('');
   const toast = ui.toast && ui.toast.until > Date.now() ? `<div class="toast">${esc(ui.toast.text)}</div>` : '';
-  return `<main class="game">
+  const only = ui.scoreOnly && !ui.prompt, fit = only || settings.gameSize > 1;
+  return `<main class="game ${fit ? 'fit' : ''} ${only ? 'only' : ''} ${cfg.players.length <= 2 ? 'duo' : ''}">
     <header class="bar g"><button class="icon" data-act="${cfg.tmatch && tour ? 'tour' : 'home'}" aria-label="Pause, zurück">‹</button>
       <h1>${cfg.tmatch && tour ? `<small class="tlabel">${esc(TO.matchLabel(tour, TO.M(tour, cfg.tmatch.mid) || {}))}</small> ` : ''}${cfg.start} · ${{ double: 'DO', single: 'SO', master: 'MO' }[cfg.outMode]}${cfg.inMode === 'double' ? ' · DI' : ''} · ${cfg.sets ? `FT ${cfg.sets} Sätze à ${cfg.legs}` : `First to ${cfg.legs}`}</h1>
+      <button class="icon" data-act="sizemenu" aria-pressed="${!!ui.sizeMenu}" aria-label="Zahlengröße">🔢</button>
       <button class="icon" data-act="mute" aria-pressed="${!settings.voice}" aria-label="Ansage ${settings.voice ? 'ausschalten' : 'einschalten'}">${settings.voice ? '🔊' : '🔇'}</button>
       <button class="icon" data-act="undo" aria-label="Rückgängig" ${game.events.length || ui.darts.length || ui.prompt ? '' : 'disabled'}>↶</button></header>
     <section class="board n${Math.min(cfg.players.length, 4)}">${cards}</section>
     <div class="turnline"><b>${esc(name)}</b> wirft${route ? ` · <span class="route">${route.map(dartLabel).join(' · ')}</span>` : ''}</div>
     ${toast}
-    <section class="input">${cfg.players[p].bot ? viewBotPad(s) : ui.prompt ? viewPrompt(s) : settings.inputMode === 'dart' ? viewDartPad(s) : viewVisitPad(name)}</section>
+    ${ui.sizeMenu ? viewSizeMenu() : ''}
+    ${only ? `<button class="showpad" data-act="scoreonly">⌨️ Eingabe</button>` : ''}
+    <section class="input" ${only ? 'hidden' : ''}>${cfg.players[p].bot ? viewBotPad(s) : ui.prompt ? viewPrompt(s) : settings.inputMode === 'dart' ? viewDartPad(s) : viewVisitPad(name)}</section>
   </main>`;
 }
+
+const GSIZES = [[1, 'Normal'], [2, 'Groß'], [3, 'Sehr groß'], [4, 'Maximal']];
+function viewSizeMenu() {
+  return `<div class="sizemenu"><b>Zahlengröße</b>
+    <div class="seg">${GSIZES.map(([v, l]) => `<button data-gsz="${v}" aria-pressed="${settings.gameSize === v}">${l}</button>`).join('')}</div>
+    <button class="${ui.scoreOnly ? 'primary' : ''}" data-act="scoreonly">${ui.scoreOnly ? '⌨️ Ziffernblock wieder zeigen' : '🖥️ Nur Zahlen zeigen (Ziffernblock ausblenden)'}</button>
+    <button data-act="sizemenu">Fertig</button></div>`;
+}
+function fitGame() {
+  if (view !== 'game' || !game) return;
+  const g = document.querySelector('.game.fit');
+  if (!g) return;
+  const dg = String(game.cfg.start).length, k = ui.scoreOnly ? 1 : FIT[settings.gameSize] || 1;
+  if (g.classList.contains('duo')) fitBest(g, '.rem', dg, k); else fitNums(g.querySelectorAll('.rem'), dg, k);
+}
+addEventListener('resize', fitGame);
 
 function viewBotPad(s) {
   const pl = game.cfg.players[s.turn], ds = ui.bot?.darts || [];
@@ -1332,6 +1353,7 @@ app.addEventListener('click', e => {
   if (d.who !== undefined) { sv.who = d.who; return render(); }
   if (d.range !== undefined) { sv.range = +d.range; return render(); }
   if (d.hist !== undefined) { histGame = load(K.history, []).find(x => x.id === d.hist) || null; view = 'histgame'; window.scrollTo(0, 0); return render(); }
+  if (d.gsz !== undefined) { settings.gameSize = +d.gsz; saveSettings(); return render(); }
   if (d.tvsz !== undefined) { settings.tvSize = +d.tvsz; saveSettings(); return render(); }
   if (d.imode !== undefined) { settings.inputMode = d.imode; saveSettings(); return render(); }
   switch (d.act) {
@@ -1400,6 +1422,8 @@ app.addEventListener('click', e => {
     case 'histmore': sv.more = !sv.more; return render();
     case 'histagain': { const c = JSON.parse(JSON.stringify(histGame.cfg)); setup = Object.assign(setup, { players: c.players.map(p => p.bot ? { bot: p.bot } : p.name), start: c.start, inMode: c.inMode, outMode: c.outMode, legs: c.legs, sets: c.sets }); return startGame(c); }
     case 'histdel': if (confirm('Dieses Spiel aus dem Verlauf löschen?')) { store(K.history, load(K.history, []).filter(x => x.id !== histGame.id)); histGame = null; view = 'stats'; render(); } return;
+    case 'sizemenu': ui.sizeMenu = !ui.sizeMenu; return render();
+    case 'scoreonly': ui.scoreOnly = !ui.scoreOnly; ui.sizeMenu = false; return render();
     case 'mute': settings.voice = !settings.voice; saveSettings(); if (!settings.voice) V.stopAll(); return render();
     case 'record': view = 'record'; rec.msg = ''; { const l = recList(), m = l.findIndex(x => !ownKeys.has(x.key)); rec.i = m < 0 ? 0 : m; } return render();
     case 'recback': if (rec.live) return; view = 'settings'; return render();

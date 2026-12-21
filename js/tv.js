@@ -4,6 +4,7 @@ import { replay, avg3 } from './x01.js';
 import { checkoutRoute, dartLabel } from './checkout.js';
 import { TRAININGS, state as tstate, optText, unitOf } from './training.js';
 import * as TO from './tourney.js';
+import { fitNums, fitBest, FIT } from './fit.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clubImg = (c, cls = '') => c?.logo && /^data:image\//.test(c.logo) ? `<img class="tvlogo ${cls}" src="${c.logo}" alt="">` : '';
@@ -46,7 +47,7 @@ function x01(root, { game: g, live, club, size = 1 }) {
       <div class="tvplayers">${cfg.players.map((pl, i) => { const st = s.stats[i], act = i === p; return `<div class="tvp ${act ? 'act' : ''}">
         <div class="tvname">${pl.bot ? '🤖 ' : ''}${esc(pl.name)}${s.starter === i ? '<span class="dot"></span>' : ''}</div>
         <div class="tvlegs">${cfg.sets ? `Sätze <b>${s.sets[i]}</b> · ` : ''}Legs <b>${s.legs[i]}</b></div>
-        <div class="tvrem"><span>${act && pend ? s.rem[i] - pend : s.rem[i]}</span></div>
+        <div class="tvrem"><span class="fitn">${act && pend ? s.rem[i] - pend : s.rem[i]}</span></div>
         <div class="tvstat"><span>Ø ${avg3(st).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
         <div class="tvlast">${s.last[i].slice(-3).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
       </div>`; }).join('')}</div>
@@ -64,23 +65,11 @@ function x01(root, { game: g, live, club, size = 1 }) {
 }
 
 // Rest so groß wie der freie Platz in der Karte erlaubt (mal Stufe). Alles andere bleibt gleich groß.
-const FIT = { 2: .75, 3: .88, 4: 1 };
 let fitArgs = null;
 function fitRem() {
   if (!fitArgs) return;
-  const { root, k, digits } = fitArgs, els = [...root.querySelectorAll('.tvrem')];
-  if (!els.length) return;
-  let fs = Infinity, base = 0;
-  for (const el of els) {
-    el.style.fontSize = ''; base = Math.max(base, parseFloat(getComputedStyle(el).fontSize) || 0);
-    const sp = el.firstElementChild, keep = sp.textContent;
-    el.style.fontSize = '100px'; sp.textContent = '8'.repeat(digits);
-    const w = sp.offsetWidth, h = sp.offsetHeight, W = el.clientWidth, H = el.clientHeight;
-    sp.textContent = keep;
-    if (w && h && W && H) fs = Math.min(fs, 100 * Math.min(W * .96 / w, H / h));
-  }
-  if (!isFinite(fs)) fs = 100;
-  els.forEach(el => el.style.fontSize = Math.max(20, Math.floor(Math.min(fs, Math.max(base, fs * k)))) + 'px');
+  const tv = fitArgs.root.querySelector('.tv.fit');
+  if (tv?.classList.contains('duo')) fitBest(tv, '.tvrem', fitArgs.digits, fitArgs.k); else fitNums(fitArgs.root.querySelectorAll('.tvrem'), fitArgs.digits, fitArgs.k);
 }
 addEventListener('resize', () => fitRem());
 

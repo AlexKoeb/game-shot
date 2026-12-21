@@ -425,9 +425,32 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .tv.fit .tvrem span{display:block;line-height:.8;white-space:nowrap}
 @media (orientation:portrait){
   .tv.fit .tvplayers{grid-template-columns:repeat(min(var(--n),2),1fr);grid-auto-rows:1fr}
-  .tv.fit.duo .tvplayers{grid-template-columns:1fr}
 }
 /* 1–2 Spieler: Name + Legs oben in einer Zeile, Schnitt + letzte Würfe unten – die Zahl bekommt die ganze Mitte */
 .tv.fit.duo .tvp{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"nm lg" "rm rm" "st la";gap:1vh 2vw;align-items:center}
 .tv.fit.duo .tvname{grid-area:nm;justify-self:start}.tv.fit.duo .tvlegs{grid-area:lg;justify-self:end}
 .tv.fit.duo .tvrem{grid-area:rm;height:100%}.tv.fit.duo .tvstat{grid-area:st;justify-self:start}.tv.fit.duo .tvlast{grid-area:la;justify-self:end;min-height:0}
+/* Zahlengröße beim Zählen (🔢 oben rechts) */
+.bar.g{grid-template-columns:44px 1fr 44px 44px 44px}
+.sizemenu{position:fixed;top:58px;right:10px;z-index:30;width:min(420px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--accent);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.sizemenu .seg button{padding:.6em .3em}
+.game.fit{height:100dvh;min-height:0;overflow:hidden}
+.game.fit>.board{flex:1 1 0;min-height:0;grid-auto-rows:1fr}
+.game.fit .pcard{min-height:0;overflow:hidden}
+.game.fit .rem{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;line-height:1}
+.game.fit .rem .fitn{display:block;line-height:.8;white-space:nowrap}
+.game.fit .rem .in{align-self:flex-start;font-size:22px}
+.game.fit.duo .pcard{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"nm sc" "rm rm" "st la";gap:4px 10px;align-items:center}
+.game.fit.duo .pname{grid-area:nm}.game.fit.duo .pscore{grid-area:sc;justify-self:end}
+.game.fit.duo .rem{grid-area:rm;height:100%}.game.fit.duo .pstat{grid-area:st}.game.fit.duo .last{grid-area:la;justify-self:end}
+.game.only>.input{display:none}
+.showpad{position:fixed;right:14px;bottom:14px;z-index:20;border-radius:99px;padding:.7em 1.2em;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+@media (orientation:landscape) and (min-width:700px){
+  .game.fit{grid-template-rows:auto minmax(0,1fr) auto}
+  .game.fit>.board{grid-row:2}
+  .game.fit>.turnline{grid-row:3}
+  .game.fit>.input{grid-row:2/4}
+  .game.fit.only{grid-template-columns:1fr}
+}
+.game.fit.duo>.board{grid-template-columns:1fr 1fr}.game.fit.duo.stack>.board,.game.fit.duo>.board.n1{grid-template-columns:1fr}
+.tv.fit.duo .tvplayers{grid-template-columns:repeat(var(--n),1fr)}.tv.fit.duo.stack .tvplayers{grid-template-columns:1fr}
