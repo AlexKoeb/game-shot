@@ -215,7 +215,7 @@ function tvPayload() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
   if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll() };
-  if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
+  if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', club: game.cfg.tmatch && tour?.id === game.cfg.tmatch.tid ? tour.cfg.club : null, game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
   return { mode: 'idle' };
 }
 function tvSend(force) {
@@ -324,6 +324,7 @@ function viewHome() {
   return `<main class="home">
     ${logo}
     <p class="tag">Darts zählen. Trainieren. Turniere spielen.</p>
+    ${clubHead(club)}
     <div class="homebtns">
       ${running ? `<button class="big primary" data-act="resume">Weiterspielen<small>${esc(game.cfg.players.map(p => p.name).join(' · '))} · ${game.cfg.start}</small></button>` : ''}
       <button class="big ${running ? '' : 'primary'}" data-act="newgame">Neues Spiel<small>X01 – 301, 501, 701 …</small></button>
@@ -467,7 +468,7 @@ function viewResult(g = game, past = false) {
 // ---------- Turnier ----------
 const K_TOUR = 'gs-tourney', K_TARCH = 'gs-tarchive', K_TDRAFT = 'gs-tdraft';
 let tour = load(K_TOUR, null);
-const tdraft = Object.assign({ name: '', players: ['', ''], mode: 'liga', start: 501, inMode: 'straight', outMode: 'double', firstTo: 2, finalTo: 0, rueck: false, groups: 2, adv: 2, koN: 4, boards: 1 }, load(K_TDRAFT, {}));
+const tdraft = Object.assign({ name: '', players: ['', ''], mode: 'liga', start: 501, inMode: 'straight', outMode: 'double', firstTo: 2, finalTo: 0, rueck: false, groups: 2, adv: 2, koN: 4, boards: 1, estLo: 15, estHi: 25, estPause: 3, estStart: '' }, load(K_TDRAFT, {}));
 // ---------- Mehrere Tablets: eine Turnierleitung, beliebig viele Board-Tablets ----------
 // Die Turnierleitung hat das Turnier. Board-Tablets bekommen eine Kopie und schicken nur Aktionen (Ergebnis, Live-Stand …).
 const DEV = load('gs-dev', null) || (() => { const d = Math.random().toString(36).slice(2, 7); store('gs-dev', d); return d; })();
@@ -498,6 +499,7 @@ function tAct(a) {
 }
 function applyAct(a) {
   if (!tour) return;
+  if ((a.t === 'claim' || a.t === 'result') && !tour.startedAt) tour.startedAt = Date.now();
   const m = a.mid != null ? TO.M(tour, a.mid) : null;
   switch (a.t) {
     case 'result':
@@ -613,6 +615,70 @@ function draftCfg() {
 function tseg(key, vals, label = v => v) {
   return `<div class="seg">${vals.map(v => `<button data-td="${key}" data-tdv="${v}" aria-pressed="${tdraft[key] === v}">${label(v)}</button>`).join('')}</div>`;
 }
+// ---------- Verein & Logo (für jeden Verein frei einstellbar) ----------
+let club = Object.assign({ name: '', logo: '' }, load('gs-club', {}));
+const clubLogo = (c, cls = '') => c?.logo && /^data:image\//.test(c.logo) ? `<img class="clublogo ${cls}" src="${c.logo}" alt="${esc(c.name || 'Logo')}">` : '';
+function clubHead(c) { return c && (c.logo || c.name) ? `<div class="tclub">${clubLogo(c)}${c.name ? `<span>${esc(c.name)}</span>` : ''}</div>` : ''; }
+function clubCard() {
+  return `<section class="card"><h2>Verein & Logo</h2>
+    <div class="clubrow"><div class="clubpic">${clubLogo(club) || '<span class="muted">kein Logo</span>'}</div>
+      <div class="clubin"><input data-clubname value="${esc(club.name)}" maxlength="40" placeholder="Name des Vereins / der Kneipe">
+        <div class="row"><button data-act="clublogo">${club.logo ? 'Anderes Logo' : 'Logo hochladen'}</button>${club.logo ? '<button data-act="clubnologo">Entfernen</button>' : ''}</div></div></div>
+    ${ui.clubmsg ? `<div class="errmsg">${esc(ui.clubmsg)}</div>` : ''}
+    <p class="muted small">Erscheint im Turnier, auf den Board-Tablets und am TV. Bild als PNG oder JPG, wird automatisch verkleinert.</p></section>`;
+}
+function saveClub() {
+  store('gs-club', club);
+  if (tour && !isClient()) { tour.cfg.club = { ...club }; saveTour(); cupPush(); }
+}
+const logoIn = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+logoIn.addEventListener('change', async () => {
+  const f = logoIn.files[0]; logoIn.value = ''; if (!f) return;
+  ui.clubmsg = '';
+  try {
+    const url = URL.createObjectURL(f), img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+    const k = Math.min(1, 240 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    let data = cv.toDataURL('image/webp', 0.85); if (!data.startsWith('data:image/webp')) data = cv.toDataURL('image/png');
+    club.logo = data; saveClub();
+  } catch { ui.clubmsg = 'Das Bild konnte nicht gelesen werden. Bitte ein PNG oder JPG nehmen.'; }
+  render();
+});
+
+// ---------- Zeitschätzung beim Einrichten ----------
+function estCard(cfg, n) {
+  const d = tdraft, lo = Math.max(1, Math.min(d.estLo, d.estHi)), hi = Math.max(1, d.estLo, d.estHi), pause = Math.max(0, d.estPause);
+  const a = TO.estimate(cfg, n, lo, pause), b = TO.estimate(cfg, n, hi, pause);
+  const range = TO.fmtDur(a.total) === TO.fmtDur(b.total) ? TO.fmtDur(a.total) : `${TO.fmtDur(a.total).replace(' Std.', '')} – ${TO.fmtDur(b.total)}`;
+  const parts = [];
+  if (cfg.mode !== 'ko') parts.push(`${cfg.mode === 'liga' ? 'Spiele' : cfg.mode === 'gruppen' ? 'Gruppenphase' : 'Liga'}: <b>${a.ligaGames}</b> Spiele, ca. ${TO.fmtDur(a.liga)} – ${TO.fmtDur(b.liga)}`);
+  if (cfg.mode !== 'liga') parts.push(`K.-o.: <b>${a.koGames}</b> Spiele, ca. ${TO.fmtDur(a.ko)} – ${TO.fmtDur(b.ko)}`);
+  const free = cfg.boards > Math.floor(n / 2) ? `<div class="warnmsg">Bei ${n} Spielern laufen höchstens ${Math.floor(n / 2)} Spiele gleichzeitig – ${cfg.boards - Math.floor(n / 2)} Board${cfg.boards - Math.floor(n / 2) > 1 ? 's bleiben' : ' bleibt'} frei.</div>` : '';
+  return `<section class="card est"><h2>⏱ Zeitschätzung</h2>
+    <div class="estbig">${range}</div>
+    ${/^\d\d:\d\d$/.test(d.estStart) ? `<div class="center">Ende ca. <b>${TO.fmtClock(d.estStart, a.total)} – ${TO.fmtClock(d.estStart, b.total)} Uhr</b></div>` : ''}
+    <p class="muted small">${parts.join('<br>')}<br>Bis zu ${a.par} Spiele gleichzeitig.</p>${free}
+    <div class="estin">
+      <label><div>Minuten pro Spiel<small>bei First to 2, 501</small></div><span><input type="number" inputmode="numeric" min="3" max="90" data-tdnum="estLo" value="${lo}"> – <input type="number" inputmode="numeric" min="3" max="90" data-tdnum="estHi" value="${hi}"></span></label>
+      <label><div>Pause pro Board<small>Minuten bis zum nächsten Spiel</small></div><span><input type="number" inputmode="numeric" min="0" max="30" data-tdnum="estPause" value="${pause}"></span></label>
+      <label><div>Beginn<small>für die Uhrzeit vom Ende</small></div><span><input type="time" data-tdtime value="${esc(d.estStart)}"></span></label>
+    </div></section>`;
+}
+// Während des Turniers: Restzeit nach dem bisherigen Tempo, vorher nach der Planung
+function tourEta(T) {
+  const pr = TO.progress(T); if (T.finishedAt || !pr.total) return '';
+  const left = pr.total - pr.done;
+  if (pr.done >= 3 && T.startedAt) {
+    const per = (Date.now() - T.startedAt) / 6e4 / pr.done, rest = left * per, end = new Date(Date.now() + rest * 6e4);
+    return `⏱ noch ca. ${TO.fmtDur(rest)} · Ende ca. ${String(end.getHours()).padStart(2, '0')}:${String(Math.round(end.getMinutes() / 5) * 5 % 60).padStart(2, '0')} Uhr`;
+  }
+  const e = T.cfg.est; if (!e) return '';
+  const a = TO.estimate(T.cfg, T.players.length, e.lo, e.pause).total, b = TO.estimate(T.cfg, T.players.length, e.hi, e.pause).total;
+  return `⏱ geplant: ${TO.fmtDur(a)} – ${TO.fmtDur(b)}`;
+}
+
 function viewTNew() {
   const pl = draftPlayers(), cfg = draftCfg(), err = TO.checkSetup(cfg, pl.length);
   const names = pl.map(p => p.name), dupl = names.find((n, i) => names.indexOf(n) !== i);
@@ -652,6 +718,8 @@ function viewTNew() {
     </section>
     <section class="card"><h2>Boards (Dartscheiben)</h2>${tseg('boards', [1, 2, 3, 4, 5, 6, 8])}
       <p class="muted small">Gespielt wird gleichzeitig auf allen Boards. Die Spiele werden automatisch verteilt.</p></section>
+    ${err ? '' : estCard({ ...cfg, size: 0 }, pl.length)}
+    ${clubCard()}
     ${err ? `<div class="errmsg center">${esc(err)}</div>` : `<p class="muted center">${info}</p>`}
     <button class="big primary" data-act="tcreate" ${err || dupl ? 'disabled' : ''}>Turnier starten</button>
   </main>`;
@@ -661,7 +729,7 @@ function tCreate() {
   if (TO.checkSetup(cfg, pl.length)) return render();
   if (tour && !tour.finishedAt && !confirm('Das laufende Turnier wird beendet und archiviert. Neues Turnier starten?')) return;
   if (tour) tArchive();
-  tour = TO.createTourney({ ...cfg, name: cfg.name || 'Turnier' }, pl, Math.floor(Math.random() * 1e9));
+  tour = TO.createTourney({ ...cfg, name: cfg.name || 'Turnier', club: { ...club }, est: { lo: Math.min(tdraft.estLo, tdraft.estHi), hi: Math.max(tdraft.estLo, tdraft.estHi), pause: tdraft.estPause } }, pl, Math.floor(Math.random() * 1e9));
   const recent = load(K.players, []); store(K.players, [...new Set([...pl.filter(p => !p.bot).map(p => p.name), ...recent])].slice(0, 30));
   saveTour(); cupPush(); ui.ttab = 'boards'; view = 'tour'; window.scrollTo(0, 0); render();
 }
@@ -725,8 +793,9 @@ function viewTour() {
   }
   return `<main class="page tour">
     <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>${esc(T.cfg.name || 'Turnier')}</h1><span class="small muted">${pr.done}/${pr.total}</span></header>
+    ${clubHead(T.cfg.club)}
     <div class="tprog"><i style="width:${pr.total ? pr.done / pr.total * 100 : 0}%"></i></div>
-    <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}</p>
+    <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}${tourEta(T) ? `<br>${tourEta(T)}` : ''}</p>
     ${champ != null ? `<section class="winner"><div class="cup">🏆</div><div class="muted">Turniersieger</div><div class="wname">${esc(tname(champ))}</div></section>` : ''}
     ${ui.ttoast ? `<div class="okmsg center">${esc(ui.ttoast)}</div>` : ''}
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
@@ -1153,6 +1222,7 @@ async function recToggle() {
 function viewSettings() {
   return `<main class="page">
     <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Einstellungen</h1><span></span></header>
+    ${clubCard()}
     <section class="card">
       <h2>Schnellleiste</h2>
       <p class="muted">Tippe ein Feld an und gib die neue Zahl ein. So sieht die Leiste auch beim Zählen aus.</p>
@@ -1268,6 +1338,8 @@ app.addEventListener('click', e => {
     case 'tbminus': tAct({ t: 'boards', n: tour.cfg.boards - 1 }); return render();
     case 'tbplus': tAct({ t: 'boards', n: tour.cfg.boards + 1 }); return render();
     case 'cupstart': cupStart(); return render();
+    case 'clublogo': logoIn.click(); return;
+    case 'clubnologo': club.logo = ''; saveClub(); return render();
     case 'cupstop': if (confirm('Verbindung zu den anderen Tablets beenden?')) cupStop(); return;
     case 'cupjoin': return cupJoin(ui.cupcode || app.querySelector('[data-cupcode]')?.value);
     case 'cupleave': return cupLeave();
@@ -1309,6 +1381,7 @@ function startFromSetup() {
 app.addEventListener('input', e => {
   if (e.target.dataset.pname !== undefined) setup.players[+e.target.dataset.pname] = e.target.value;
   if (e.target.dataset.cupcode !== undefined) { ui.cupcode = e.target.value = cleanCode(e.target.value); if (ui.cupcode.length === 4) cupJoin(ui.cupcode); return; }
+  if (e.target.dataset.clubname !== undefined) { club.name = e.target.value; store('gs-club', club); return; }
   if (e.target.dataset.tdname !== undefined) { tdraft.name = e.target.value; saveDraft(); }
   if (e.target.dataset.tdp !== undefined) { tdraft.players[+e.target.dataset.tdp] = e.target.value; saveDraft(); }
   if (e.target.dataset.tvcode !== undefined) { ui.tvcode = e.target.value = cleanCode(e.target.value); if (ui.tvcode.length === 4) tvLink(); }
@@ -1316,6 +1389,9 @@ app.addEventListener('input', e => {
 app.addEventListener('change', e => {
   if (e.target.dataset.tname !== undefined) { const all = load(K.topts, {}), o = topts(tkind); o.names = o.names || []; o.names[+e.target.dataset.tname] = e.target.value; all[tkind] = o; store(K.topts, all); return; }
   if (e.target.dataset.tdp !== undefined) return render();
+  if (e.target.dataset.clubname !== undefined) { saveClub(); return render(); }
+  if (e.target.dataset.tdnum !== undefined) { const v = Math.round(+e.target.value); if (Number.isFinite(v) && v >= 0 && v <= 120) tdraft[e.target.dataset.tdnum] = v; saveDraft(); return render(); }
+  if (e.target.dataset.tdtime !== undefined) { tdraft.estStart = e.target.value; saveDraft(); return render(); }
   if (e.target.dataset.tdbot !== undefined) { tdraft.players[+e.target.dataset.tdbot] = { bot: +e.target.value }; saveDraft(); return; }
   if (e.target.dataset.tdtog !== undefined) { tdraft[e.target.dataset.tdtog] = e.target.checked; saveDraft(); return render(); }
   if (e.target.dataset.botlvl !== undefined) { setup.players[+e.target.dataset.botlvl] = { bot: +e.target.value }; return; }

@@ -14,6 +14,8 @@ Dart-Zähler mit Training, Dartbot, Statistik und Zuschauer-Anzeige für den TV.
 - **Verlauf & Statistik**: Schnitt-Verlauf, Doppelquote je Feld, Score-Bereiche
 - **Training**: Around the Clock, Bob's 27, Shanghai, Checkout-Leiter, Doppel-Runde, Halve-It, Cricket, Scoring
 - **Turnier**: Jeder gegen jeden, Liga + K.-o., Gruppen + K.-o., K.-o.-System (mit Freilosen); mehrere Boards mit automatischer Verteilung, Spiele direkt zählen oder Ergebnis eintragen, Tabelle, Gruppen, Turnierbaum, Dartbots als Teilnehmer, TV-Ansicht; **mehrere Tablets**: die Turnierleitung zeigt einen Code, weitere Tablets zählen damit ins selbe Turnier (Ergebnisse und Live-Stände laufen bei der Leitung zusammen)
+- **Verein & Logo**: Name und eigenes Logo hochladen (Einstellungen oder beim Turnier) – erscheint im Turnier, auf den Board-Tablets und am TV. So kann jeder Verein die App mit seinem Auftritt nutzen
+- **Zeitschätzung**: beim Einrichten Dauer und Ende (mit Beginn-Uhrzeit), während des Turniers Restzeit nach dem echten Tempo
 - **Zuschauer-Anzeige**: per Code (wie bei Dartsliebe), als zweites Fenster (Kabel, AirPlay, Miracast) oder per Cast
 
 ## Verbindung per Code

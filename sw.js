@@ -1,5 +1,5 @@
 // Service Worker: hält die App offline verfügbar. Bei jeder Änderung der Dateien VERSION erhöhen.
-const VERSION = 'gs-v14';
+const VERSION = 'gs-v15';
 const FILES = ['./', 'index.html', 'styles.css', 'js/main.js', 'js/x01.js', 'js/checkout.js', 'js/voice.js', 'js/bot.js', 'js/stats.js', 'js/training.js', 'js/tv.js', 'js/link.js', 'js/tourney.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

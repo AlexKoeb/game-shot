@@ -6,6 +6,7 @@ import { TRAININGS, state as tstate, optText, unitOf } from './training.js';
 import * as TO from './tourney.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clubImg = (c, cls = '') => c?.logo && /^data:image\//.test(c.logo) ? `<img class="tvlogo ${cls}" src="${c.logo}" alt="">` : '';
 const OUT = { double: 'Double Out', single: 'Single Out', master: 'Master Out' };
 let last = { id: null, n: 0 }, flashT = null;
 
@@ -28,12 +29,12 @@ function flash(root, text, cls) {
   flashT = setTimeout(() => f.remove(), 2200);
 }
 
-function x01(root, { game: g, live }) {
+function x01(root, { game: g, live, club }) {
   const s = replay(g), cfg = g.cfg, n = cfg.players.length, done = s.winner !== null;
   const fmt = `${cfg.tlabel ? cfg.tlabel + ' · ' : ''}${cfg.start} · ${OUT[cfg.outMode]}${cfg.inMode === 'double' ? ' · Double In' : ''} · ${cfg.sets ? `First to ${cfg.sets} Sätze (à ${cfg.legs} Legs)` : `First to ${cfg.legs} Legs`}`;
   if (done) {
     const w = cfg.players[s.winner].name;
-    root.innerHTML = `<div class="tv tvres"><div class="tvhead">${esc(fmt)}</div>
+    root.innerHTML = `<div class="tv tvres"><div class="tvhead">${clubImg(club)}${esc(fmt)}</div>
       <div class="tvwin"><div class="cup">🏆</div><div class="muted">Game Shot und das Match für</div><b>${esc(w)}</b></div>
       <table class="tvtab"><thead><tr><th></th>${cfg.players.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
       ${[['Legs', i => s.totalLegs[i]], ['Ø 3 Darts', i => avg3(s.stats[i]).toFixed(1)], ['Höchstes Finish', i => s.stats[i].hi || '–'], ['180er', i => s.stats[i].n180], ['100+', i => s.stats[i].n100 + s.stats[i].n140 + s.stats[i].n180]]
@@ -41,7 +42,7 @@ function x01(root, { game: g, live }) {
   } else {
     const p = s.turn, pend = (live || []).reduce((a, d) => a + d.n * d.m, 0);
     const route = checkoutRoute(s.rem[p] - pend, cfg.outMode, 3 - (live || []).length);
-    root.innerHTML = `<div class="tv" style="--n:${n}"><div class="tvhead">${esc(fmt)}</div>
+    root.innerHTML = `<div class="tv" style="--n:${n}"><div class="tvhead">${clubImg(club)}${esc(fmt)}</div>
       <div class="tvplayers">${cfg.players.map((pl, i) => { const st = s.stats[i], act = i === p; return `<div class="tvp ${act ? 'act' : ''}">
         <div class="tvname">${pl.bot ? '🤖 ' : ''}${esc(pl.name)}${s.starter === i ? '<span class="dot"></span>' : ''}</div>
         <div class="tvlegs">${cfg.sets ? `Sätze <b>${s.sets[i]}</b> · ` : ''}Legs <b>${s.legs[i]}</b></div>
@@ -82,9 +83,9 @@ function training(root, tg) {
 // ---------- Turnier: Boards, Tabelle / Gruppen, Turnierbaum ----------
 function tourney(root, T, lv = {}) {
   const pr = TO.progress(T), champ = TO.champion(T), md = T.cfg.mode, nm = id => esc(TO.nameOf(T, id));
-  const head = `<div class="tvhead">🏆 ${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
+  const head = `<div class="tvhead">${clubImg(T.cfg.club) || '🏆'} ${T.cfg.club?.name ? esc(T.cfg.club.name) + ' · ' : ''}${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
   if (champ != null) {
-    root.innerHTML = `<div class="tv tvres">${head}<div class="tvwin"><div class="cup">🏆</div><div class="muted">Turniersieger</div><b>${nm(champ)}</b></div></div>`;
+    root.innerHTML = `<div class="tv tvres">${head}<div class="tvwin">${T.cfg.club?.logo ? `<div>${clubImg(T.cfg.club, 'big')}</div>` : ''}<div class="cup">🏆</div><div class="muted">Turniersieger</div><b>${nm(champ)}</b></div></div>`;
     return;
   }
   const live = T.matches.filter(m => m.status === 'live').sort((a, b) => a.board - b.board), next = TO.queue(T).slice(0, 4);

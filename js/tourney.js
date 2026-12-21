@@ -208,3 +208,51 @@ export function progress(T) {
   const total = T.matches.filter(m => m.a !== BYE && m.b !== BYE).length;
   return { done: T.matches.filter(m => m.status === 'done' && playable(m)).length, total };
 }
+
+// ---------- Zeitschätzung ----------
+// perGame = Minuten für ein Spiel „First to 2, 501“; wird auf die eigene Einstellung umgerechnet.
+// Simuliert die Verteilung auf die Boards (niemand spielt zweimal gleichzeitig), plus Pause pro Board.
+function expLegs(k) { let e = 0, c = 1; for (let j = 0; j < k; j++) { if (j) c = c * (k - 1 + j) / j; e += (k + j) * 2 * c * 0.5 ** (k + j); } return e; }
+const START_F = { 301: .65, 501: 1, 701: 1.4 };
+export function estimate(cfg, n, perGame, pause) {
+  const { boards: B, mode: md, rueck, firstTo, start, groups: G, adv } = cfg, finalTo = cfg.finalTo || firstTo;
+  const dur = ft => perGame * (START_F[start] || 1) * expLegs(ft) / expLegs(2) * (cfg.inMode === 'double' ? 1.1 : 1);
+  let t = 0, liga = 0, ko = 0, ligaGames = 0, koGames = 0;
+  if (md !== 'ko') {
+    let list = [];
+    if (md === 'gruppen') {
+      const gs = Array.from({ length: G }, () => []); for (let i = 0; i < n; i++) gs[i % G].push(i);
+      const per = gs.map(g => { const r = roundRobin(g); return rueck ? r.concat(r) : r; });
+      const RR = Math.max(...per.map(r => r.length));
+      for (let ri = 0; ri < RR; ri++) per.forEach(rs => (rs[ri] || []).forEach(x => list.push(x)));
+    } else {
+      let rounds = roundRobin(Array.from({ length: n }, (_, i) => i)); if (rueck) rounds = rounds.concat(rounds);
+      list = rounds.flat();
+    }
+    const d = dur(firstTo), bf = Array(B).fill(0), pf = Array(n).fill(0);
+    ligaGames = list.length; let end = 0;
+    while (list.length) {
+      let bi = 0; for (let i = 1; i < B; i++) if (bf[i] < bf[bi]) bi = i;
+      let T = bf[bi], k = list.findIndex(([a, b]) => Math.max(pf[a], pf[b]) <= T);
+      if (k < 0) { T = Math.min(...list.map(([a, b]) => Math.max(pf[a], pf[b]))); k = list.findIndex(([a, b]) => Math.max(pf[a], pf[b]) <= T); }
+      const [a, b] = list.splice(k, 1)[0];
+      end = Math.max(end, T + d); bf[bi] = pf[a] = pf[b] = T + d + pause;
+    }
+    liga = t = end;
+  }
+  if (md !== 'liga') {
+    const q = md === 'ko' ? n : md === 'gruppen' ? G * adv : Math.min(cfg.koN, pow2floor(n));
+    const size = Math.max(2, pow2(q)), R = Math.log2(size);
+    if (t) t += pause;
+    for (let r = 0; r < R; r++) {
+      const c = r === 0 ? q - size / 2 : size / 2 ** (r + 1);
+      if (!c) continue;
+      const waves = Math.ceil(c / B), d = dur(r === R - 1 ? finalTo : firstTo);
+      ko += waves * d + (waves - 1) * pause + (r < R - 1 ? pause : 0); koGames += c;
+    }
+    t += ko;
+  }
+  return { total: t, liga, ko, ligaGames, koGames, par: Math.min(B, Math.floor(n / 2)) };
+}
+export const fmtDur = m => { m = Math.round(m / 5) * 5; const h = Math.floor(m / 60), r = m % 60; return h ? `${h}:${String(r).padStart(2, '0')} Std.` : `${r} Min.`; };
+export const fmtClock = (hhmm, add) => { const [h, mi] = hhmm.split(':').map(Number); const x = Math.round((h * 60 + mi + add) / 5) * 5; return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
