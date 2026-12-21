@@ -1,1 +1,41 @@
-# game-shot
+# Game Shot – Darts
+
+Dart-Zähler mit Training, Dartbot, Statistik und Zuschauer-Anzeige für den TV. Web-App (PWA) ohne Build-Schritt: HTML, CSS und JavaScript-Module. Läuft offline, speichert nur im Browser, kein Konto.
+
+- App: `index.html`
+- TV-Seite: `tv/` (zeigt einen 4-stelligen Code; am Eingabe-Gerät unter 📺 Zuschauer-Anzeige → „Mit Code verbinden“ eingeben)
+
+## Was die App kann
+
+- **X01**: 301–1001, Double/Single/Master Out, Double In, Legs und Sätze, 1–8 Spieler, Eingabe pro Aufnahme oder pro Dart, Checkout-Vorschlag, Rückgängig
+- **Schnellleiste**: 12 Felder, jedes einzeln änderbar, lernt Lieblings-Scores dazu
+- **Ansagen**: Geräte-Stimme oder **eigene Stimme** (aufnehmen, exportieren, importieren), Ton-Taste im Spiel
+- **Dartbot** von Ø 25 bis Ø 110
+- **Verlauf & Statistik**: Schnitt-Verlauf, Doppelquote je Feld, Score-Bereiche
+- **Training**: Around the Clock, Bob's 27, Shanghai, Checkout-Leiter, Doppel-Runde, Halve-It, Cricket, Scoring
+- **Zuschauer-Anzeige**: per Code (wie bei Dartsliebe), als zweites Fenster (Kabel, AirPlay, Miracast) oder per Cast
+
+## Verbindung per Code
+
+Der TV öffnet `…/tv/` und bekommt einen Code. Das Eingabe-Gerät verbindet sich damit über WebRTC: Die Spielstände gehen direkt von Gerät zu Gerät. Zum Finden des anderen Geräts hilft der kostenlose öffentliche PeerJS-Dienst (`js/link.js`, Bibliothek `peerjs@1.5.5` von jsDelivr). Es wird kein Konto und keine Datenbank gebraucht.
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `js/main.js` | Oberfläche und Ablauf |
+| `js/x01.js`, `js/checkout.js` | X01-Spiellogik, Checkout-Wege |
+| `js/training.js` | Trainingsspiele |
+| `js/bot.js` | Dartbot (Wurf-Streuung auf echter Scheibe) |
+| `js/stats.js` | Statistik aus dem Verlauf |
+| `js/voice.js` | Ansagen, eigene Stimme |
+| `js/tv.js`, `js/link.js` | TV-Anzeige, Verbindung per Code |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Installierbar, offline (bei Änderungen `VERSION` in `sw.js` erhöhen) |
+
+## Lokal starten
+
+```
+python3 -m http.server 8000
+```
+
+Dann http://localhost:8000 öffnen.
