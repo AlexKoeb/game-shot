@@ -70,6 +70,10 @@ function training(root, tg) {
     body = `<div class="tvcricket" style="--n:${P.length}">
       <div class="crow chead"><span></span>${P.map((q, i) => `<span class="${i === turn && !s.done ? 'act' : ''}"><b>${esc(q.name)}</b>${scoring ? `<em>${q.pts}</em>` : ''}</span>`).join('')}</div>
       ${F.map(f => `<div class="crow ${P.every(q => q.marks[f] >= 3) ? 'closed' : ''}"><span class="cf">${f === 25 ? 'Bull' : f}</span>${P.map((q, i) => `<span class="cm ${q.marks[f] >= 3 ? 'zu' : ''}">${mk(q.marks[f])}</span>`).join('')}</div>`).join('')}</div>`;
+  } else if (s.killer) {
+    const { P, turn, L } = s.killer;
+    body = `<div class="tvkiller" style="--n:${Math.min(P.length, 4)}">${P.map((q, i) => `<div class="tvkp ${i === turn && !s.done ? 'act' : ''} ${q.lives <= 0 ? 'out' : ''}"><b>D${q.num}</b><span>${esc(q.name)}</span><em>${q.lives > 0 ? (q.killer ? '🔪 ' : '') + '❤️'.repeat(q.lives) + '🤍'.repeat(L - q.lives) : 'raus'}</em></div>`).join('')}</div>
+      ${s.note && !s.done ? `<div class="tvinfo center"><b>${esc(s.note)}</b></div>` : ''}`;
   } else {
     body = `<div class="tvtrain">${s.target ? `<div class="tvtarget"><span class="muted">${s.done ? 'Fertig' : 'Ziel'}</span><b>${esc(s.target)}</b>${s.hint ? `<small>${esc(s.hint)}</small>` : ''}</div>` : ''}
       ${s.big != null ? `<div class="tvbig"><b>${s.big}</b><span class="muted">${s.bigLabel}</span></div>` : ''}</div>`;

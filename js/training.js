@@ -160,6 +160,62 @@ export const TRAININGS = {
       };
     },
   },
+  catch40: {
+    name: 'Catch 40', icon: '🧤', desc: 'Checkouts 61 bis 100 – je 6 Darts, Punkte fürs schnelle Auschecken.',
+    rules: 'Du spielst die Checkouts von 61 bis 100 der Reihe nach, für jede Zahl hast du 6 Darts (2 Aufnahmen). Ausgecheckt mit 2 Darts = 3 Punkte, mit 3 Darts = 2 Punkte, mit 4 bis 6 Darts = 1 Punkt, nicht geschafft = 0. Höchstens 120 Punkte (bei 61–80: 60).',
+    options: [{ key: 'range', label: 'Zahlen', vals: [['full', '61 – 100 (40 Zahlen)'], ['half', '61 – 80 (20 Zahlen)']] }],
+    input: 'catch', better: 'high', unit: 'Punkte',
+    run(o, ev) {
+      const N = o.range === 'half' ? 20 : 40, list = Array.from({ length: N }, (_, i) => 61 + i);
+      let pts = 0, ok = 0, three = 0; const log = [];
+      for (const e of ev.slice(0, N)) { pts += e.pts; if (e.pts) ok++; if (e.pts === 3) three++; log.push(e.pts); }
+      const r = log.length, done = r >= N, t = list[Math.min(r, N - 1)];
+      const route = !done && checkoutRoute(t, 'double', 3);
+      return {
+        done, target: done ? '✔' : String(t), progress: [r, N], hint: done ? '' : route ? 'Weg: ' + route.map(dartLabel).join(' · ') : '',
+        twoOk: !done && !!checkoutRoute(t, 'double', 2),
+        big: pts, bigLabel: `von ${N * 3} Punkten`,
+        info: [['Gecheckt', `${ok} von ${r}`], ['Mit 2 Darts', three], ['Zahl', `${Math.min(r + 1, N)} von ${N}`]],
+        value: pts, summary: `${pts} von ${N * 3} Punkten · ${ok} von ${N} gecheckt${three ? ` · ${three}× mit 2 Darts` : ''}`,
+      };
+    },
+  },
+  killer: {
+    name: 'Killer', icon: '🔪', desc: 'Partyspiel für 2–8: Werde Killer und nimm den anderen die Leben.',
+    rules: 'Jeder bekommt per Zufall eine Zahl. Zuerst musst du das Doppel deiner eigenen Zahl treffen – dann bist du „Killer“. Als Killer kostet jeder Treffer auf das Doppel eines anderen diesem ein Leben. Triffst du als Killer dein eigenes Doppel, verlierst du selbst ein Leben. Wer keine Leben mehr hat, ist raus. Wer übrig bleibt, gewinnt. Pro Runde 3 Darts.',
+    options: [{ key: 'n', label: 'Spieler', vals: [[2, '2 Spieler'], [3, '3 Spieler'], [4, '4 Spieler'], [5, '5 Spieler'], [6, '6 Spieler'], [8, '8 Spieler']] }, { key: 'lives', label: 'Leben', vals: [[3, '3 Leben'], [5, '5 Leben']] }],
+    names: true, input: 'killer', better: 'high', unit: 'Leben',
+    run(o, ev) {
+      const n = o.n || 2, L = o.lives || 3, nums = shuffle(Array.from({ length: 20 }, (_, i) => i + 1), o.seed || 1).slice(0, n);
+      const P = nums.map((num, i) => ({ name: (o.names?.[i] || '').trim() || `Spieler ${i + 1}`, num, lives: L, killer: false, kills: 0 }));
+      const alive = () => P.filter(q => q.lives > 0);
+      let p = 0, d = 0, visit = [], win = null, last = '';
+      const next = () => { d = 0; do { p = (p + 1) % n; } while (P[p].lives <= 0); };
+      for (const e of ev) {
+        if (win !== null) break;
+        if (d === 0) visit = [];
+        const me = P[p]; d++; visit.push(e.t);
+        if (e.t >= 0) {
+          const tq = P[e.t];
+          if (e.t === p) { if (!me.killer) { me.killer = true; last = `${me.name} ist Killer!`; } else { me.lives--; last = `${me.name} trifft sich selbst – ein Leben weg`; } }
+          else if (me.killer && tq.lives > 0) { tq.lives--; me.kills++; last = tq.lives ? `${tq.name} verliert ein Leben` : `${tq.name} ist raus!`; }
+          else last = me.killer ? '' : `Erst D${me.num} treffen, dann zählt es`;
+        } else last = '';
+        if (alive().length <= 1) { win = alive()[0] ? P.indexOf(alive()[0]) : p; break; }
+        if (me.lives <= 0 || d === 3) next();
+      }
+      const done = win !== null, cur = P[done ? win : p];
+      const dl = t => t < 0 ? '✗' : `D${P[t].num}`;
+      return {
+        done, progress: [n - alive().length, n - 1], killer: { P, turn: done ? win : p, L }, dartNo: d,
+        target: done ? '✔' : cur.killer ? 'Killer!' : `D${cur.num}`, hint: done ? '' : cur.killer ? `${cur.name}: Doppel der anderen treffen` : `${cur.name}: erst das eigene Doppel treffen`,
+        slots: (d === 0 && !done ? [] : visit).map(dl),
+        info: [['Am Zug', cur.name]], note: last,
+        value: done ? P[win].lives : 0, winner: done ? P[win].name : null,
+        summary: done ? `${P[win].name} gewinnt mit ${P[win].lives} Leben übrig` : '',
+      };
+    },
+  },
   scoring: {
     name: 'Scoring-Training', icon: '💯', desc: 'Nur Punkte: Schnitt über 10, 20 oder 33 Aufnahmen.',
     rules: 'Wirf auf die T20 (oder dein Lieblings-Scoring-Feld) und gib nach jeder Aufnahme die Punkte ein. Am Ende siehst du deinen Schnitt. 33 Aufnahmen sind fast genau 100 Darts.',

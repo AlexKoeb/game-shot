@@ -401,3 +401,18 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .warnmsg{color:var(--warn);font-size:.9em}
 .tvlogo{height:7vh;max-width:14vw;object-fit:contain;vertical-align:middle;margin-right:1vw}
 .tvlogo.big{height:18vh;max-width:40vw;margin:0 0 2vh}
+/* Killer */
+.kboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kp{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;text-align:center}
+.kp.act{border-color:var(--accent);background:linear-gradient(180deg,rgba(255,90,54,.18),var(--panel) 70%)}
+.kp.out{opacity:.4}.kp .kn{font-size:1.8em;font-weight:900}.kp .kname{font-weight:600}.kp em{font-style:normal;color:var(--accent2);font-size:.85em;display:block}
+.klives{font-size:.95em;letter-spacing:1px}.klives i{font-style:normal;opacity:.5}
+.kpad{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.kpad button{display:flex;flex-direction:column;align-items:center;padding:.7em .4em}.kpad b{font-size:1.4em}.kpad small{color:var(--muted);font-size:.75em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpad button.own{border-color:var(--accent)}.kpad .miss{grid-column:1/-1}
+.tnote{text-align:center;color:var(--accent2);font-weight:700}
+.tbtns button[disabled]{opacity:.35}
+.tvkiller{flex:1;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:2vw;align-content:center}
+.tvkp{background:var(--panel);border:.4vh solid var(--line);border-radius:3vh;padding:3vh 1vw;display:flex;flex-direction:column;align-items:center;gap:1vh}
+.tvkp.act{border-color:var(--accent);box-shadow:0 0 6vh rgba(255,90,54,.25)}.tvkp.out{opacity:.35}
+.tvkp b{font-size:12vh;line-height:1;font-weight:900}.tvkp span{font-size:4vh;font-weight:700}.tvkp em{font-style:normal;font-size:3.6vh}

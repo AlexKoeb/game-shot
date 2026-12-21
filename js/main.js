@@ -613,7 +613,7 @@ function draftCfg() {
   return { name: name.trim(), mode, start, inMode, outMode, firstTo, finalTo: mode === 'liga' ? 0 : finalTo, rueck, groups, adv, koN, boards };
 }
 function tseg(key, vals, label = v => v) {
-  return `<div class="seg">${vals.map(v => `<button data-td="${key}" data-tdv="${v}" aria-pressed="${tdraft[key] === v}">${label(v)}</button>`).join('')}</div>`;
+  return `<div class="seg">${vals.map(v => `<button data-tdk="${key}" data-tdv="${v}" aria-pressed="${tdraft[key] === v}">${label(v)}</button>`).join('')}</div>`;
 }
 // ---------- Verein & Logo (für jeden Verein frei einstellbar) ----------
 let club = Object.assign({ name: '', logo: '' }, load('gs-club', {}));
@@ -885,7 +885,7 @@ function tSimulate(m) {
 
 // ---------- Training ----------
 let tg = load(K.tcur, null), tkind = 'atc', tinput = '';
-const soloOnly = (kind, o) => kind !== 'cricket' || (o.n || 1) === 1;
+const soloOnly = (kind, o) => kind === 'killer' ? false : kind !== 'cricket' || (o.n || 1) === 1;
 const topts = kind => Object.assign(tdefaults(kind), (load(K.topts, {}))[kind] || {});
 const tHist = (kind, opts) => load(K.thist, []).filter(x => x.kind === kind && (!opts || optKey(kind, x.opts) === optKey(kind, opts)));
 function tBest(kind, opts) { let b = null; for (const x of tHist(kind, opts)) if (isBetter(kind, x.value, b?.value)) b = x; return b; }
@@ -921,7 +921,7 @@ function viewTGame() {
   if (s.done && !soloOnly(tg.kind, tg.opts)) {
     return `<main class="page">${head}
       <section class="winner"><div class="cup">🏆</div><div class="muted">Gewonnen hat</div><div class="wname">${esc(s.winner)}</div><div>${esc(s.summary)}</div></section>
-      ${cricketBoard(s)}
+      ${s.cricket ? cricketBoard(s) : s.killer ? killerBoard(s) : ''}
       <div class="row wide"><button class="big primary" data-act="tagain">Revanche</button><button class="big" data-act="training">Andere Übung</button></div>
     </main>`;
   }
@@ -948,6 +948,8 @@ function viewTGame() {
     <div class="cpad">${[20, 19, 18, 17, 16, 15].map(f => `<button data-cf="${f}">${tmult > 1 ? ['', '', 'D', 'T'][tmult] : ''}${f}</button>`).join('')}
       <button data-cf="25">${tmult >= 2 ? 'Bull' : '25'}</button><button class="miss" data-cf="0">Daneben</button>
       <button data-act="tcend" ${s.dartNo ? '' : 'disabled'}>Aufnahme beenden</button></div>`;
+  else if (t.input === 'catch') input = `<div class="tlabel">Ausgecheckt?</div><div class="tbtns four"><button class="hit" data-tin="3" ${s.twoOk ? '' : 'disabled'}>✓ mit 2 Darts<small>${s.twoOk ? '3 Punkte' : 'mit 2 nicht möglich'}</small></button><button class="hit" data-tin="2">✓ mit 3 Darts<small>2 Punkte</small></button><button class="hit" data-tin="1">✓ mit 4–6 Darts<small>1 Punkt</small></button><button class="miss" data-tin="0">✗ Nicht geschafft<small>0 Punkte</small></button></div>`;
+  else if (t.input === 'killer') { const { P } = s.killer; input = `<div class="tlabel">Welches Doppel getroffen? (Dart ${s.dartNo + 1} von 3)</div><div class="kpad">${P.map((q, i) => q.lives > 0 ? `<button class="${i === s.killer.turn ? 'own' : ''}" data-kt="${i}"><b>D${q.num}</b><small>${esc(q.name)}</small></button>` : '').join('')}<button class="miss" data-kt="-1">✗ Daneben</button></div>`; }
   else if (t.input === 'ladder') input = `<div class="tlabel">Ausgecheckt?</div><div class="tbtns four">${[3, 6, 9].map((d, i) => `<button class="hit" data-tin="${d}">✓ ${i + 1}. Aufnahme<small>${d} Darts</small></button>`).join('')}<button class="miss" data-tin="0">✗ Nicht geschafft</button></div>`;
   else if (t.input === 'score') input = `<div class="entry"><div class="val ${tinput ? '' : 'empty'}">${tinput || '0'}</div><div class="msg">${esc(ui.msg)}</div></div>
     <div class="quick">${settings.quick.map(v => v == null ? '<span class="qempty"></span>' : `<button data-tq="${v}">${v}</button>`).join('')}</div>
@@ -955,15 +957,22 @@ function viewTGame() {
       <button data-tq="0">0 P.</button><button data-td="0">0</button><button data-act="tback" aria-label="Löschen">⌫</button>
       <button class="rest" data-act="tundo">↶</button><button class="ok" data-act="tok">OK</button></div>`;
   return `<main class="page tgame">${head}
-    ${s.cricket ? cricketBoard(s) : ''}
+    ${s.cricket ? cricketBoard(s) : s.killer ? killerBoard(s) : ''}
     <section class="tstage">
       ${s.target ? `<div class="ttarget"><span class="muted">Ziel</span><b>${esc(s.target)}</b>${s.hint ? `<span class="muted small">${esc(s.hint)}</span>` : ''}</div>` : ''}
       ${s.big != null ? `<div class="tbig"><b>${s.big}</b><span class="muted">${s.bigLabel}</span></div>` : ''}
     </section>
     ${s.slots ? `<div class="slots tslots">${[0, 1, 2].map(i => s.slots[i] != null ? `<i class="${s.slots[i] === '✗' ? 'bad' : 'good'}">${s.slots[i]}</i>` : `<i class="empty">${i + 1}.</i>`).join('')}</div>` : ''}
-    <div class="tinfo">${s.info.map(([l, v]) => `<span>${l}: <b>${v}</b></span>`).join('')}${s.last ? `<span>Zuletzt: <b>${s.last.join(' · ') || '–'}</b></span>` : ''}</div>
+    ${s.note ? `<div class="tnote">${esc(s.note)}</div>` : ''}
+    <div class="tinfo">${s.info.map(([l, v]) => `<span>${l}: <b>${esc(String(v))}</b></span>`).join('')}${s.last ? `<span>Zuletzt: <b>${s.last.join(' · ') || '–'}</b></span>` : ''}</div>
     <section class="input">${input}</section>
   </main>`;
+}
+function killerBoard(s) {
+  const { P, turn, L } = s.killer;
+  return `<section class="kboard">${P.map((q, i) => `<div class="kp ${i === turn && !s.done ? 'act' : ''} ${q.lives <= 0 ? 'out' : ''}">
+    <b class="kn">D${q.num}</b><span class="kname">${esc(q.name)}${q.killer && q.lives > 0 ? ' <em>🔪 Killer</em>' : ''}</span>
+    <span class="klives">${q.lives > 0 ? '❤️'.repeat(q.lives) + '<i>' + '🤍'.repeat(L - q.lives) + '</i>' : 'raus'}</span></div>`).join('')}</section>`;
 }
 function cricketBoard(s) {
   const { F, P, turn, scoring } = s.cricket, mk = v => ['', '/', '✕', 'Ⓧ'][Math.min(v, 3)];
@@ -990,6 +999,7 @@ function tInput(v) {
   if (t.input === 'count') return tPush({ hits: +v });
   if (t.input === 'sdt' || t.input === 'halveit') return tPush({ m: +v });
   if (t.input === 'ladder') return tPush({ darts: +v });
+  if (t.input === 'catch') return tPush({ pts: +v });
 }
 function tScore(raw) {
   const v = Number(raw);
@@ -1259,7 +1269,8 @@ app.addEventListener('click', e => {
   if (d.pdel !== undefined) { setup.players.splice(+d.pdel, 1); return render(); }
   if (d.pup !== undefined) { const i = +d.pup; [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; return render(); }
   if (d.precent !== undefined) { if (setup.players.length < 8) setup.players.push(d.precent); return render(); }
-  if (d.td !== undefined) { const v = d.tdv; tdraft[d.td] = isNaN(+v) ? v : +v; saveDraft(); return render(); }
+  if (d.kt !== undefined && view === 'tgame' && tg && !tg.finishedAt) return tPush({ t: +d.kt });
+  if (d.tdk !== undefined) { const v = d.tdv; tdraft[d.tdk] = isNaN(+v) ? v : +v; saveDraft(); return render(); }
   if (d.tdpdel !== undefined) { tdraft.players.splice(+d.tdpdel, 1); if (!tdraft.players.length) tdraft.players.push(''); saveDraft(); return render(); }
   if (d.tdrecent !== undefined) { const i = tdraft.players.findIndex(p => p === ''); if (i >= 0) tdraft.players[i] = d.tdrecent; else tdraft.players.push(d.tdrecent); saveDraft(); return render(); }
   if (d.ttab !== undefined) { ui.ttab = d.ttab; ui.ttoast = ''; return render(); }
