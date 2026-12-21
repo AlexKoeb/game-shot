@@ -419,3 +419,15 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 /* Turnier-Archiv */
 .tarchrow{width:100%}.tah{display:flex;align-items:center;gap:10px;width:100%}.tah b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tah .muted{font-size:.75em;font-weight:500}
 .clublogo.mini{height:32px;width:32px;object-fit:contain}
+/* Zahlengröße: Rest füllt den freien Platz */
+.tv.fit .tvp{justify-content:flex-start;gap:1vh}
+.tv.fit .tvrem{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;line-height:1}
+.tv.fit .tvrem span{display:block;line-height:.8;white-space:nowrap}
+@media (orientation:portrait){
+  .tv.fit .tvplayers{grid-template-columns:repeat(min(var(--n),2),1fr);grid-auto-rows:1fr}
+  .tv.fit.duo .tvplayers{grid-template-columns:1fr}
+}
+/* 1–2 Spieler: Name + Legs oben in einer Zeile, Schnitt + letzte Würfe unten – die Zahl bekommt die ganze Mitte */
+.tv.fit.duo .tvp{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"nm lg" "rm rm" "st la";gap:1vh 2vw;align-items:center}
+.tv.fit.duo .tvname{grid-area:nm;justify-self:start}.tv.fit.duo .tvlegs{grid-area:lg;justify-self:end}
+.tv.fit.duo .tvrem{grid-area:rm;height:100%}.tv.fit.duo .tvstat{grid-area:st;justify-self:start}.tv.fit.duo .tvlast{grid-area:la;justify-self:end;min-height:0}

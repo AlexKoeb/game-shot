@@ -16,7 +16,7 @@ const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 
 const QN = 12; // Anzahl Felder der Schnellleiste
 const DEFAULT_QUICK = [26, 41, 45, 60, 81, 85, 95, 100, 121, 140, 180, null];
-const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit' }, load(K.settings, {}));
+const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3 }, load(K.settings, {}));
 // feste Plätze: immer genau 12 Felder, leere Felder = null
 settings.quick = Array.from({ length: QN }, (_, i) => { const v = settings.quick[i]; return Number.isInteger(v) && v >= 0 && v <= 180 && !IMPOSSIBLE.has(v) ? v : null; });
 const saveSettings = () => store(K.settings, settings);
@@ -215,7 +215,7 @@ function tvPayload() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
   if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll() };
-  if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', club: game.cfg.tmatch && tour?.id === game.cfg.tmatch.tid ? tour.cfg.club : null, game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
+  if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', size: settings.tvSize, club: game.cfg.tmatch && tour?.id === game.cfg.tmatch.tid ? tour.cfg.club : null, game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
   return { mode: 'idle' };
 }
 function tvSend(force) {
@@ -260,6 +260,8 @@ async function tvCast() {
   render();
 }
 function tvUrl() { const base = location.href.split('#')[0].split('?')[0].replace(/index\.html$/, ''); return /github\.io/.test(base) ? base + 'tv/' : base + '?tv=1'; }
+const TVSIZES = [[1, 'Normal'], [2, 'Groß'], [3, 'Sehr groß'], [4, 'Maximal']];
+const tvSizeSeg = () => `<div class="seg">${TVSIZES.map(([v, l]) => `<button data-tvsz="${v}" aria-pressed="${settings.tvSize === v}">${l}</button>`).join('')}</div>`;
 function viewTvHelp() {
   const cast = 'PresentationRequest' in window;
   return `<main class="page">
@@ -271,6 +273,9 @@ function viewTvHelp() {
       <div class="codein"><input id="tvcodein" data-tvcode inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Code" value="${esc(ui.tvcode || '')}"><button class="primary" data-act="tvlink">Verbinden</button></div>
       ${ui.linkErr ? `<div class="errmsg">${esc(ui.linkErr)}</div>` : ''}`}
       <p class="muted small">Beide Geräte brauchen Internet. Am besten im selben WLAN.</p></section>
+    <section class="card"><h2>🔢 Zahlengröße auf der Anzeige</h2>
+      <p class="muted">Wie groß der Rest auf der Anzeige steht. „Maximal“ füllt den ganzen freien Platz – Namen, Legs und Schnitt bleiben gleich groß.</p>
+      ${tvSizeSeg()}</section>
     <section class="card"><h2>🖥️ Zweites Fenster</h2><p class="rules">Ein zweites Fenster zeigt den Spielstand groß für die Zuschauer – Rest, Legs, Schnitt, Checkout-Weg und jede Aufnahme. Eingegeben wird weiter hier.</p>
       <button class="big primary" data-act="tvopen">TV-Fenster öffnen<small>dann auf den TV ziehen – per Kabel oder kabellos</small></button>
       ${cast ? `<button class="big" data-act="tvcast">Kabellos an TV senden<small>Chromecast / Google TV / Smart-TV mit Cast</small></button>` : ''}
@@ -1274,6 +1279,7 @@ function viewSettings() {
       <h2>Eingabe beim Start</h2>
       <div class="seg">${[['visit', 'Pro Aufnahme'], ['dart', 'Pro Dart']].map(([v, l]) => `<button data-imode="${v}" aria-pressed="${settings.inputMode === v}">${l}</button>`).join('')}</div>
     </section>
+    <section class="card"><h2>📺 Zahlengröße auf der Anzeige</h2><p class="muted">Für TV oder Tablet an der Wand: „Maximal“ macht den Rest so groß wie der Platz erlaubt.</p>${tvSizeSeg()}</section>
     <p class="muted center">Alles wird nur auf diesem Gerät gespeichert. Kein Konto nötig.</p>
   </main>`;
 }
@@ -1326,6 +1332,7 @@ app.addEventListener('click', e => {
   if (d.who !== undefined) { sv.who = d.who; return render(); }
   if (d.range !== undefined) { sv.range = +d.range; return render(); }
   if (d.hist !== undefined) { histGame = load(K.history, []).find(x => x.id === d.hist) || null; view = 'histgame'; window.scrollTo(0, 0); return render(); }
+  if (d.tvsz !== undefined) { settings.tvSize = +d.tvsz; saveSettings(); return render(); }
   if (d.imode !== undefined) { settings.inputMode = d.imode; saveSettings(); return render(); }
   switch (d.act) {
     case 'home': stopBot(); view = 'home'; ui.prompt = null; ui.qsel = null; return render();
