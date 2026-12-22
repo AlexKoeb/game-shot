@@ -500,3 +500,11 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .game.fit.duo .pfin{grid-area:fi}
 .tv.fit.duo .tvp{grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"nm lg" "rm rm" "fi fi" "st la"}
 .tv.fit.duo .tvfin{grid-area:fi}
+/* Ziffernblock: Zurück (letzte Aufnahme), breite 0, großes Löschen, OK */
+.pad{grid-template-areas:"a b c x" "d e f x" "g h i y" "j k k y"}
+.pad>button.undo{grid-area:j;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1em;font-size:1.3em;color:var(--warn)}
+.pad>button.undo small{font-size:.55em;font-weight:700;color:var(--muted)}
+.pad>button.zero{grid-area:k}.pad>button.del{grid-area:x}.pad>button.ok{grid-area:y}
+.padhint{margin:2px 0 0;font-size:.78em}
+.game.fit .padhint{display:none}
+.tvflash.bust{font-size:16vh;white-space:nowrap}

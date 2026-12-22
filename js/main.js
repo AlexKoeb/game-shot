@@ -160,7 +160,9 @@ function undo() {
   if (ui.prompt) { ui.prompt = null; return render(); }
   if (ui.darts.length) { ui.darts.pop(); return render(); }
   if (!game.events.length) { if (wasBot) render(); return; }
-  game.events.pop();
+  const back = game.events.at(-1), who = game.cfg.players[replay({ ...game, events: game.events.slice(0, -1) }).turn].name;
+  game.events.pop(); ui.input = '';
+  ui.toast = { text: `↶ ${who}: ${back.bust ? 'Überworfen' : back.score} zurückgenommen`, until: Date.now() + 1600 };
   // Würfe des Dartbots mit zurücknehmen, bis wieder ein Mensch dran ist
   const humans = game.cfg.players.some(p => !p.bot);
   while (humans && game.events.length && game.cfg.players[st().turn].bot) game.events.pop();
@@ -390,7 +392,7 @@ function viewGame() {
       <div class="rem ${s.isIn[i] && checkoutRoute(s.rem[i], cfg.outMode, 3) ? 'fin' : ''}">${cfg.inMode === 'double' && !s.isIn[i] ? `<span class="in">D-In</span>` : ''}<span class="fitn">${s.rem[i]}</span></div>
       ${finBox(s.rem[i], cfg, s.isIn[i], act)}
       <div class="pstat"><span>Ø ${avg3(sx).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
-      <div class="last">${s.last[i].slice(-4).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
+      <div class="last">${s.last[i].slice(-4).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Überworfen' : v}</i>`).join('')}</div>
     </div>`;
   }).join('');
   const toast = ui.toast && ui.toast.until > Date.now() ? `<div class="toast">${esc(ui.toast.text)}</div>` : '';
@@ -447,8 +449,9 @@ function viewVisitPad(name) {
       <button class="mini" data-act="mode" title="Eingabe pro Dart">Pro Dart</button></div>
     <div class="quick">${q.map(v => v == null ? '<span class="qempty"></span>' : `<button data-q="${v}">${v}</button>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('')}
-      <button class="bust" data-act="bust">Bust</button><button data-d="0">0</button><button class="restsm" data-act="rest" title="Ganzen Rest werfen (Checkout)">Rest</button>
-      <button class="del" data-act="back" aria-label="Eine Ziffer löschen">⌫<small>Löschen</small></button><button class="ok" data-act="ok">OK</button></div>`;
+      <button class="undo" data-act="undo" ${game.events.length ? '' : 'disabled'} aria-label="Letzte Aufnahme zurücknehmen">↶<small>Zurück</small></button><button class="zero" data-d="0">0</button>
+      <button class="del" data-act="back" aria-label="Eine Ziffer löschen">⌫<small>Löschen</small></button><button class="ok" data-act="ok">OK</button></div>
+    <p class="muted small center padhint">Einfach die geworfene Zahl eingeben – Finish und Überworfen erkennt die App selbst.</p>`;
 }
 
 function viewDartPad() {

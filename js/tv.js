@@ -51,7 +51,7 @@ function x01(root, { game: g, live, club, size = 1 }) {
         ${(() => { const r = act && pend ? s.rem[i] - pend : s.rem[i], ro = s.isIn[i] ? checkoutRoute(r, cfg.outMode, act ? 3 - (live || []).length : 3) : null, dn = Math.max(0, Math.min(1, (cfg.start - s.rem[i]) / cfg.start));
           return `<div class="tvfin"><div class="pbar"><i style="width:${(dn * 100).toFixed(1)}%"></i></div><div class="tvco">${ro ? ro.map(d => `<b>${dartLabel(d)}</b>`).join('') : ''}</div></div>`; })()}
         <div class="tvstat"><span>Ø ${avg3(st).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
-        <div class="tvlast">${s.last[i].slice(-3).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
+        <div class="tvlast">${s.last[i].slice(-3).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Überworfen' : v}</i>`).join('')}</div>
       </div>`; }).join('')}</div>
       <div class="tvfoot">${live && live.length ? `<div class="tvlive">${live.map(d => `<i>${dartLabel(d)}</i>`).join('')}</div>` : ''}
         ${route ? `<div class="tvroute"><span class="muted">${esc(cfg.players[p].name)} braucht ${s.rem[p] - pend}:</span> ${route.map(d => `<b>${dartLabel(d)}</b>`).join('')}</div>` : `<div class="tvroute"><span class="muted">${esc(cfg.players[p].name)} ist dran</span></div>`}</div></div>`;
@@ -61,7 +61,7 @@ function x01(root, { game: g, live, club, size = 1 }) {
   if (last.id === g.id && g.events.length === last.n + 1) {
     const e = g.events.at(-1), prev = replay({ ...g, events: g.events.slice(0, -1) });
     if (prev.legNo !== s.legNo || done) flash(root, 'Game Shot!', 'gs');
-    else flash(root, e.bust ? 'Bust' : String(e.score), e.score >= 100 ? 'big' : e.bust ? 'bust' : '');
+    else flash(root, e.bust ? 'Überworfen' : String(e.score), e.score >= 100 ? 'big' : e.bust ? 'bust' : '');
   }
   last = { id: g.id, n: g.events.length };
 }
