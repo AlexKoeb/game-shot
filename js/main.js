@@ -534,7 +534,7 @@ function applyAct(a) {
         if (m.gameId === a.gameId && m.status === 'done') return;          // schon da
         if (m.a !== a.a || m.b !== a.b) return;                            // Spiel hat sich inzwischen geändert
         TO.setResult(tour, m, a.legs, a.stats, { gameId: a.gameId, first: a.first, dev: null });
-      } else TO.setResult(tour, m, a.legs, a.keep ? m.stats : null, a.keep ? { dev: null } : { gameId: null, dev: null });
+      } else TO.setResult(tour, m, a.legs, a.keep ? m.stats : null, { ...(a.keep ? { dev: null } : { gameId: null, dev: null }), ...('first' in a ? { first: a.first } : {}) });
       delete cupLive[m.id]; break;
     case 'unresult': if (m && m.gameId === a.gameId) { Object.assign(m, { status: 'live', legs: null, stats: null, gameId: null }); TO.update(tour); } break;
     case 'reopen': if (m) { TO.reopen(tour, m); delete cupLive[m.id]; } break;
@@ -815,7 +815,7 @@ function tBracket() {
 }
 function viewTour() {
   const T = tour, md = T.cfg.mode, pr = TO.progress(T), champ = TO.champion(T);
-  const tabs = [...(tRO ? [] : [['boards', 'Boards']]), ...(md === 'ko' ? [] : [['table', md === 'gruppen' ? 'Gruppen' : 'Tabelle']]), ...(md === 'liga' ? [] : [['tree', 'Turnierbaum']]), ['all', 'Alle Spiele']];
+  const tabs = [...(tRO ? [] : [['boards', 'Boards']]), ...(md === 'ko' ? [] : [['table', md === 'gruppen' ? 'Gruppen' : 'Tabelle']]), ...(md === 'liga' ? [] : [['tree', 'Turnierbaum']]), ['bull', 'Ausbullen'], ['all', 'Alle Spiele']];
   const tab = tabs.some(([k]) => k === ui.ttab) ? ui.ttab : tabs[0][0];
   let body = '';
   if (tab === 'boards') {
@@ -837,6 +837,12 @@ function viewTour() {
     body = md === 'gruppen' ? T.groups.map((g, i) => `<section class="card"><h2>${TO.groupName(i)}</h2>${tStandTable(TO.standings(T, g), T.cfg.adv)}</section>`).join('')
       : `<section class="card">${tStandTable(TO.standings(T), md === 'ligako' ? T.cfg.size : 0)}</section>`;
     body += `<p class="muted small center">Sieg = 2 Punkte. Bei Punktgleichheit zählt zuerst der direkte Vergleich (nur die Spiele der Punktgleichen untereinander), dann die Leg-Differenz, die gewonnenen Legs und der Schnitt.${md !== 'liga' ? ' Grün = kommt weiter.' : ''}</p>`;
+  } else if (tab === 'bull') {
+    const bt = TO.bullTable(T), k = TO.bullKing(T), real = T.matches.filter(m => TO.playable(m) && (m.status === 'done' || m.status === 'live')), rec = real.filter(m => m.first != null).length;
+    body = `<section class="card">${k ? `<div class="bullking"><div class="bkb">🎯</div><div><div class="muted small">Ausbull-König${k.names.length > 1 ? ' (gleichauf)' : ''}</div><div class="wname">${k.names.map(esc).join(' & ')}</div><div class="muted small">${k.w}× das Ausbullen gewonnen</div></div></div>` : '<p class="muted">Noch kein Ausbullen erfasst.</p>'}
+      <div class="tablewrap"><table class="stand"><thead><tr><th>#</th><th class="l">Spieler</th><th>Gewonnen</th><th>Ausgebullt</th><th>Quote</th></tr></thead><tbody>
+      ${bt.filter(x => x.n).map((x, i) => `<tr class="${k && x.w === k.w ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${x.p.bot ? '🤖 ' : ''}${esc(x.p.name)}</td><td><b>${x.w}</b></td><td>${x.n}</td><td>${Math.round(x.w / x.n * 100)} %</td></tr>`).join('')}</tbody></table></div></section>
+      <p class="muted small center">Erfasst wird es beim Zählen („Wer hat das Ausbullen gewonnen?“) oder beim Ergebnis-Eintragen. Bisher bei ${rec} von ${real.length} Spielen.</p>`;
   } else if (tab === 'tree') {
     body = `${!T.koSeeds ? `<p class="muted center">Der Turnierbaum füllt sich, sobald die ${md === 'gruppen' ? 'Gruppenspiele' : 'Ligaspiele'} fertig sind.</p>` : ''}<section class="card scrollx">${tBracket()}</section>`;
   } else {
@@ -849,7 +855,7 @@ function viewTour() {
     ${clubHead(T.cfg.club)}
     <div class="tprog"><i style="width:${pr.total ? pr.done / pr.total * 100 : 0}%"></i></div>
     <p class="muted small center">${TO.MODES[md].name} · ${T.cfg.start} · ${({ double: 'Double Out', single: 'Single Out', master: 'Master Out' })[T.cfg.outMode]} · ${legsTxt(T.cfg.firstTo)}${T.cfg.finalTo ? ` · Finale ${legsTxt(T.cfg.finalTo)}` : ''}${!tRO && tourEta(T) ? `<br>${tourEta(T)}` : ''}${tRO ? `<br>${T.players.length} Spieler${T.startedAt && T.finishedAt ? ` · Dauer ${TO.fmtDur((T.finishedAt - T.startedAt) / 6e4)}` : ''}${!T.finishedAt ? ' · nicht zu Ende gespielt' : ''}` : ''}</p>
-    ${champ != null ? `<section class="winner"><div class="cup">🏆</div><div class="muted">Turniersieger</div><div class="wname">${esc(tname(champ))}</div></section>` : ''}
+    ${champ != null ? `<section class="winner"><div class="cup">🏆</div><div class="muted">Turniersieger</div><div class="wname">${esc(tname(champ))}</div>${(k => k ? `<div class="muted">🎯 Ausbull-König: <b>${k.names.map(esc).join(' & ')}</b> (${k.w}×)</div>` : '')(TO.bullKing(T))}</section>` : ''}
     ${ui.ttoast ? `<div class="okmsg center">${esc(ui.ttoast)}</div>` : ''}
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
     ${body}
@@ -870,6 +876,8 @@ function viewTRes() {
     <p class="muted center">${esc(TO.matchLabel(T, m))} · ${legsTxt(ft)}</p>
     <section class="card"><h2>${esc(tname(m.a))} – gewonnene Legs</h2>${pick(0)}<h2>${esc(tname(m.b))} – gewonnene Legs</h2>${pick(1)}
       ${sel[0] != null && sel[1] != null && !ok ? `<div class="errmsg">Genau einer muss ${ft} Leg${ft > 1 ? 's' : ''} haben.</div>` : ''}</section>
+    <section class="card"><h2>🎯 Ausbullen gewonnen</h2><p class="muted small">Für die Ausbull-Wertung (Ausbull-König).</p>
+      <div class="seg">${[[m.a, tname(m.a)], [m.b, tname(m.b)], [null, 'nicht erfasst']].map(([v, l]) => `<button data-tbull="${v ?? ''}" aria-pressed="${(ui.tm.first ?? null) === v}">${esc(l)}</button>`).join('')}</div></section>
     ${g ? `<p class="muted small center">Gezählt mit Game Shot · Ø ${(m.stats.pts[0] / Math.max(1, m.stats.darts[0]) * 3).toFixed(1)} / ${(m.stats.pts[1] / Math.max(1, m.stats.darts[1]) * 3).toFixed(1)} · <button class="link" data-hist="${g.id}">Statistik ansehen</button></p>` : ''}
     <button class="big primary" data-act="tressave" ${ok ? '' : 'disabled'}>Speichern</button>
     ${m.status === 'done' ? `<button class="big ghost" data-act="tresclear">Ergebnis löschen</button>` : ''}
@@ -879,7 +887,7 @@ function tResSave() {
   const m = TO.M(tour, ui.tm.mid), legs = ui.tm.legs.slice();
   const keep = m.status === 'done' && m.legs && m.legs[0] === legs[0] && m.legs[1] === legs[1];
   if (!keep && TO.isKO(m) && m.status === 'done' && nextStarted(m) && !confirm('Die nächste K.-o.-Runde hat schon begonnen. Ändert sich der Sieger, wird das folgende Spiel zurückgesetzt. Trotzdem ändern?')) return;
-  tAct({ t: 'result', mid: m.id, legs, keep });
+  tAct({ t: 'result', mid: m.id, legs, keep, first: ui.tm.first ?? null });
   view = 'tour'; render();
 }
 function nextStarted(m) { const nx = tour.matches.find(x => TO.isKO(x) && x.kr === m.kr + 1 && x.slot === Math.floor(m.slot / 2)); return nx && nx.status === 'done'; }
@@ -1333,7 +1341,8 @@ app.addEventListener('click', e => {
   if (d.tplay !== undefined) return tPlay(+d.tplay);
   if (d.tfirst !== undefined) return tBegin(+d.tfirst);
   if (d.tdefer !== undefined) { tAct({ t: 'defer', mid: +d.tdefer }); return render(); }
-  if (d.tres !== undefined) { const m = TO.M(tour, +d.tres); ui.tm = { mid: m.id, legs: m.legs ? m.legs.slice() : [null, null] }; view = 'tres'; window.scrollTo(0, 0); return render(); }
+  if (d.tbull !== undefined && view === 'tres') { ui.tm.first = d.tbull === '' ? null : +d.tbull; return render(); }
+  if (d.tres !== undefined) { const m = TO.M(tour, +d.tres); ui.tm = { mid: m.id, legs: m.legs ? m.legs.slice() : [null, null], first: m.first ?? null }; view = 'tres'; window.scrollTo(0, 0); return render(); }
   if (d.tleg !== undefined) { const ft = TO.ftOf(tour, TO.M(tour, ui.tm.mid)), i = +d.tleg, v = +d.tlv; ui.tm.legs[i] = v; if (v < ft && ui.tm.legs[1 - i] == null) ui.tm.legs[1 - i] = ft; else if (v === ft && ui.tm.legs[1 - i] === ft) ui.tm.legs[1 - i] = null; return render(); }
   if (d.qslot !== undefined) {
     const i = +d.qslot;

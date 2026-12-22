@@ -139,6 +139,22 @@ export function standings(T, ids) {
   return out;
 }
 
+// Ausbull-Wertung: m.first = wer das Ausbullen gewonnen hat. Zählt bei laufenden und fertigen Spielen, nicht bei Bot gegen Bot.
+export function bullTable(T) {
+  const t = T.players.map(p => ({ p, w: 0, n: 0 }));
+  for (const m of T.matches) {
+    if (m.first == null || !playable(m) || (m.status !== 'done' && m.status !== 'live')) continue;
+    const A = t.find(x => x.p.id === m.a), B = t.find(x => x.p.id === m.b); if (!A || !B || (A.p.bot && B.p.bot)) continue;
+    A.n++; B.n++; (m.first === m.a ? A : B).w++;
+  }
+  t.sort((x, y) => y.w - x.w || (y.n ? y.w / y.n : 0) - (x.n ? x.w / x.n : 0) || x.p.name.localeCompare(y.p.name));
+  return t;
+}
+export function bullKing(T) {
+  const t = bullTable(T); if (!t.length || !t[0].w) return null;
+  return { names: t.filter(x => x.w === t[0].w).map(x => x.p.name), w: t[0].w };
+}
+
 function koSeeds(T) {
   if (T.koSeeds) return T.koSeeds;
   const md = T.cfg.mode;

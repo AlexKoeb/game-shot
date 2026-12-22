@@ -100,12 +100,13 @@ function tourney(root, T, lv = {}) {
   const pr = TO.progress(T), champ = TO.champion(T), md = T.cfg.mode, nm = id => esc(TO.nameOf(T, id));
   const head = `<div class="tvhead">${clubImg(T.cfg.club) || '🏆'} ${T.cfg.club?.name ? esc(T.cfg.club.name) + ' · ' : ''}${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
   if (champ != null) {
-    root.innerHTML = `<div class="tv tvres">${head}<div class="tvwin">${T.cfg.club?.logo ? `<div>${clubImg(T.cfg.club, 'big')}</div>` : ''}<div class="cup">🏆</div><div class="muted">Turniersieger</div><b>${nm(champ)}</b></div></div>`;
+    root.innerHTML = `<div class="tv tvres">${head}<div class="tvwin">${T.cfg.club?.logo ? `<div>${clubImg(T.cfg.club, 'big')}</div>` : ''}<div class="cup">🏆</div><div class="muted">Turniersieger</div><b>${nm(champ)}</b>${(k => k ? `<div class="tvbk">🎯 Ausbull-König: <b>${k.names.map(esc).join(' & ')}</b> (${k.w}×)</div>` : '')(TO.bullKing(T))}</div></div>`;
     return;
   }
   const live = T.matches.filter(m => m.status === 'live').sort((a, b) => a.board - b.board), next = TO.queue(T).slice(0, 4);
   const left = `<div class="tvt-boards">${live.map(m => `<div class="tvt-b"><small>${esc(TO.boardName(T, m.board))} · ${esc(TO.matchLabel(T, m))}</small><div><b>${nm(m.a)}${lv[m.id] ? ` <em>${lv[m.id].rem[0]}</em>` : ''}</b><i>${lv[m.id] ? `Legs ${lv[m.id].legs[0]} : ${lv[m.id].legs[1]}` : 'gegen'}</i><b>${nm(m.b)}${lv[m.id] ? ` <em>${lv[m.id].rem[1]}</em>` : ''}</b></div></div>`).join('')}
-    ${next.length ? `<div class="tvt-next"><small>Als Nächstes</small>${next.map(m => `<div>${nm(m.a)} – ${nm(m.b)}</div>`).join('')}</div>` : ''}</div>`;
+    ${next.length ? `<div class="tvt-next"><small>Als Nächstes</small>${next.map(m => `<div>${nm(m.a)} – ${nm(m.b)}</div>`).join('')}</div>` : ''}
+    ${(k => k ? `<div class="tvt-next"><small>🎯 Ausbull-König</small><div>${k.names.map(esc).join(' & ')} <span class="muted">(${k.w}×)</span></div></div>` : '')(TO.bullKing(T))}</div>`;
   const table = (rows, adv) => `<table class="tvt-tab"><thead><tr><th></th><th></th><th>Sp</th><th>Legs</th><th>Pkt</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b>${r.byH2H ? "<sup>dV</sup>" : ""}</td></tr>`).join('')}</tbody></table>`;
   let right;
   if (md !== 'liga' && T.koSeeds) {

@@ -13,7 +13,7 @@ Dart-Zähler mit Training, Dartbot, Statistik und Zuschauer-Anzeige für den TV.
 - **Ansagen**: Geräte-Stimme oder **eigene Stimme** (aufnehmen, exportieren, importieren), Ton-Taste im Spiel
 - **Dartbot** von Ø 25 bis Ø 110
 - **Verlauf & Statistik**: Schnitt-Verlauf, Doppelquote je Feld, Score-Bereiche
-- **Training**: Around the Clock, Bob's 27, Shanghai, Checkout-Leiter, Doppel-Runde, Halve-It, Cricket, Catch 40, Killer (Partyspiel), Scoring; bei Punktgleichheit entscheidet der direkte Vergleich (dann Leg-Differenz, Legs, Schnitt)
+- **Training**: Around the Clock, Bob's 27, Shanghai, Checkout-Leiter, Doppel-Runde, Halve-It, Cricket, Catch 40, Killer (Partyspiel), Scoring; bei Punktgleichheit entscheidet der direkte Vergleich (dann Leg-Differenz, Legs, Schnitt); **Ausbull-Wertung** mit Ausbull-König (beim Zählen oder Ergebnis-Eintragen erfasst, eigener Reiter, beim Sieger und am TV)
 - **Turnier**: Jeder gegen jeden, Liga + K.-o., Gruppen + K.-o., K.-o.-System (mit Freilosen); mehrere Boards mit automatischer Verteilung, Spiele direkt zählen oder Ergebnis eintragen, Tabelle, Gruppen, Turnierbaum, Dartbots als Teilnehmer, TV-Ansicht; **mehrere Tablets**: die Turnierleitung zeigt einen Code, weitere Tablets zählen damit ins selbe Turnier (Ergebnisse und Live-Stände laufen bei der Leitung zusammen); **Turnier-Archiv**: frühere Turniere ansehen (Tabelle, Baum, alle Spiele), „Nochmal so anlegen“, löschen
 - **Verein & Logo**: Name und eigenes Logo hochladen (Einstellungen oder beim Turnier) – erscheint im Turnier, auf den Board-Tablets und am TV. So kann jeder Verein die App mit seinem Auftritt nutzen
 - **Zeitschätzung**: beim Einrichten Dauer und Ende (mit Beginn-Uhrzeit), während des Turniers Restzeit nach dem echten Tempo
