@@ -6,6 +6,7 @@ import { botVisit, sigmaFor, BOT_LEVELS } from './bot.js';
 import { aggregate, playerNames, DAY } from './stats.js';
 import { renderTV } from './tv.js';
 import { fitNums, fitBest, FIT } from './fit.js';
+import { COLORS, DEFAULT_COLOR, applyColor } from './theme.js';
 import { tvHost, tvClient, cleanCode, peerHost, peerClient, CUP } from './link.js';
 import * as TO from './tourney.js';
 import { TRAININGS, state as tstate, optKey, optText, defaults as tdefaults, isBetter, unitOf } from './training.js';
@@ -17,10 +18,11 @@ const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 
 const QN = 12; // Anzahl Felder der Schnellleiste
 const DEFAULT_QUICK = [26, 41, 45, 60, 81, 85, 95, 100, 121, 140, 180, null];
-const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1 }, load(K.settings, {}));
+const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1, color: '#ff5a36' }, load(K.settings, {}));
 // feste Plätze: immer genau 12 Felder, leere Felder = null
 settings.quick = Array.from({ length: QN }, (_, i) => { const v = settings.quick[i]; return Number.isInteger(v) && v >= 0 && v <= 180 && !IMPOSSIBLE.has(v) ? v : null; });
 const saveSettings = () => store(K.settings, settings);
+applyColor(settings.color);
 
 let game = load(K.current, null);
 let view = game && !game.finishedAt ? 'game' : 'home';
@@ -212,7 +214,8 @@ function render() {
 // ---------- Zuschauer-Anzeige (zweites Fenster / Bildschirm) ----------
 const TV = new URLSearchParams(location.search).has('tv');
 let tvWin = null, tvConn = null, tvLastJson = '';
-function tvPayload() {
+function tvPayload() { return { ...tvPayload0(), color: settings.color }; }
+function tvPayload0() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
   if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll() };
@@ -294,7 +297,7 @@ function viewTvHelp() {
 function startTV() {
   document.body.dataset.view = 'tv'; document.title = 'Game Shot – TV';
   let seen = '', busy = false, paint = () => { };
-  const show = json => { if (!json || json === seen) return; seen = json; try { const d = JSON.parse(json); busy = d.mode !== 'idle'; renderTV(app, d); paint(); } catch { } };
+  const show = json => { if (!json || json === seen) return; seen = json; try { const d = JSON.parse(json); busy = d.mode !== 'idle'; if (d.color) applyColor(d.color); renderTV(app, d); paint(); } catch { } };
   show(localStorage.getItem('gs-tv') || '{"mode":"idle"}');
   window.addEventListener('message', e => { if (e.data?.gs === 'tv') show(e.data.json); });
   window.addEventListener('storage', e => { if (e.key === 'gs-tv' && e.newValue) show(e.newValue); });
@@ -1291,10 +1294,19 @@ async function recToggle() {
 }
 
 
+function colorPicker() {
+  const own = !COLORS.some(([c]) => c === settings.color);
+  return `<div class="swatches">${COLORS.map(([c, n]) => `<button style="--sw:${c}" data-color="${c}" aria-pressed="${settings.color === c}" title="${n}" aria-label="${n}"></button>`).join('')}
+    <label class="own ${own ? 'on' : ''}" title="Eigene Farbe" style="${own ? `background:${esc(settings.color)}` : ''}">${own ? '' : '+'}<input type="color" data-owncolor value="${esc(settings.color)}" aria-label="Eigene Farbe wählen"></label></div>
+    <p class="muted small">„+“ = eigene Farbe frei wählen.${settings.color !== DEFAULT_COLOR ? ' <button class="link" data-color="' + DEFAULT_COLOR + '">Zurück auf Orange</button>' : ''}</p>`;
+}
+function setColor(c) { settings.color = c; saveSettings(); applyColor(c); render(); }
 function viewSettings() {
   return `<main class="page">
     <header class="bar"><button class="icon" data-act="home" aria-label="Zurück">‹</button><h1>Einstellungen</h1><span></span></header>
     ${clubCard()}
+    <section class="card"><h2>🎨 Farbe der App</h2><p class="muted">Zum Beispiel in den Vereinsfarben. Die Zuschauer-Anzeige am TV übernimmt die Farbe.</p>
+      ${colorPicker()}</section>
     <section class="card">
       <h2>Schnellleiste</h2>
       <p class="muted">Tippe ein Feld an und gib die neue Zahl ein. So sieht die Leiste auch beim Zählen aus.</p>
@@ -1363,6 +1375,7 @@ app.addEventListener('click', e => {
   if (d.who !== undefined) { sv.who = d.who; return render(); }
   if (d.range !== undefined) { sv.range = +d.range; return render(); }
   if (d.hist !== undefined) { histGame = load(K.history, []).find(x => x.id === d.hist) || null; view = 'histgame'; window.scrollTo(0, 0); return render(); }
+  if (d.color !== undefined) return setColor(d.color);
   if (d.gsz !== undefined) { settings.gameSize = +d.gsz; saveSettings(); return render(); }
   if (d.tvsz !== undefined) { settings.tvSize = +d.tvsz; saveSettings(); return render(); }
   if (d.imode !== undefined) { settings.inputMode = d.imode; saveSettings(); return render(); }
@@ -1514,3 +1527,6 @@ else {
   const saved = load('gs-tvlink', null); if (saved) linkStart(saved);
   if (cupMode?.role === 'host' && tour) cupStart(); else if (isClient()) cupConnect();
 }
+
+app.addEventListener('input', e => { if (e.target.dataset?.owncolor !== undefined) { settings.color = e.target.value; applyColor(settings.color); } });
+app.addEventListener('change', e => { if (e.target.dataset?.owncolor !== undefined) setColor(e.target.value); });
