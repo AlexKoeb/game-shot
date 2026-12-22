@@ -106,7 +106,7 @@ function tourney(root, T, lv = {}) {
   const live = T.matches.filter(m => m.status === 'live').sort((a, b) => a.board - b.board), next = TO.queue(T).slice(0, 4);
   const left = `<div class="tvt-boards">${live.map(m => `<div class="tvt-b"><small>${esc(TO.boardName(T, m.board))} · ${esc(TO.matchLabel(T, m))}</small><div><b>${nm(m.a)}${lv[m.id] ? ` <em>${lv[m.id].rem[0]}</em>` : ''}</b><i>${lv[m.id] ? `Legs ${lv[m.id].legs[0]} : ${lv[m.id].legs[1]}` : 'gegen'}</i><b>${nm(m.b)}${lv[m.id] ? ` <em>${lv[m.id].rem[1]}</em>` : ''}</b></div></div>`).join('')}
     ${next.length ? `<div class="tvt-next"><small>Als Nächstes</small>${next.map(m => `<div>${nm(m.a)} – ${nm(m.b)}</div>`).join('')}</div>` : ''}</div>`;
-  const table = (rows, adv) => `<table class="tvt-tab"><thead><tr><th></th><th></th><th>Sp</th><th>Legs</th><th>Pkt</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
+  const table = (rows, adv) => `<table class="tvt-tab"><thead><tr><th></th><th></th><th>Sp</th><th>Legs</th><th>Pkt</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b>${r.byH2H ? "<sup>dV</sup>" : ""}</td></tr>`).join('')}</tbody></table>`;
   let right;
   if (md !== 'liga' && T.koSeeds) {
     const R = Math.log2(T.cfg.size), ko = T.matches.filter(TO.isKO);

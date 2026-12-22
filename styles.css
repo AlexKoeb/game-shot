@@ -454,3 +454,4 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 }
 .game.fit.duo>.board{grid-template-columns:1fr 1fr}.game.fit.duo.stack>.board,.game.fit.duo>.board.n1{grid-template-columns:1fr}
 .tv.fit.duo .tvplayers{grid-template-columns:repeat(var(--n),1fr)}.tv.fit.duo.stack .tvplayers{grid-template-columns:1fr}
+.stand sup,.tvt-tab sup{font-size:.6em;color:var(--accent2);margin-left:.2em;font-weight:700}

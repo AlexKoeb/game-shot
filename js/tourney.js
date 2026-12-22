@@ -98,7 +98,7 @@ export function koWinner(m) {
   return m.legs[0] > m.legs[1] ? m.a : m.b;
 }
 
-// Tabelle: 2 Punkte pro Sieg, dann Leg-Differenz, gewonnene Legs, Schnitt
+// Tabelle: 2 Punkte pro Sieg, dann direkter Vergleich, Leg-Differenz, gewonnene Legs, Schnitt
 export function standings(T, ids) {
   const t = (ids ? ids.map(i => P(T, i)) : T.players).map(p => ({ p, sp: 0, s: 0, n: 0, lw: 0, ll: 0, pts: 0, sc: 0, darts: 0, n180: 0, hi: 0 }));
   const row = id => t.find(x => x.p.id === id);
@@ -114,8 +114,29 @@ export function standings(T, ids) {
   }
   const avg = x => x.darts ? x.sc / x.darts * 3 : 0;
   t.forEach(x => x.avg = avg(x));
-  t.sort((x, y) => y.pts - x.pts || (y.lw - y.ll) - (x.lw - x.ll) || y.lw - x.lw || y.avg - x.avg);
-  return t;
+  // Reihenfolge: Punkte → direkter Vergleich (nur Spiele der Punktgleichen untereinander) → Leg-Differenz → Legs → Schnitt
+  const rest = (x, y) => (y.lw - y.ll) - (x.lw - x.ll) || y.lw - x.lw || y.avg - x.avg;
+  t.sort((x, y) => y.pts - x.pts || rest(x, y));
+  const out = [];
+  for (let i = 0; i < t.length;) {
+    let j = i; while (j < t.length && t[j].pts === t[i].pts) j++;
+    const tie = t.slice(i, j);
+    if (tie.length > 1) {
+      const ids = new Set(tie.map(x => x.p.id)), h = new Map(tie.map(x => [x.p.id, { pts: 0, ld: 0 }]));
+      for (const m of T.matches) {
+        if (m.status !== 'done' || !playable(m) || !ids.has(m.a) || !ids.has(m.b)) continue;
+        if (!(T.cfg.mode === 'ko' || !isKO(m))) continue;
+        const [la, lb] = m.legs, A = h.get(m.a), B = h.get(m.b);
+        A.ld += la - lb; B.ld += lb - la; if (la > lb) A.pts += 2; else B.pts += 2;
+      }
+      tie.forEach(x => { const v = h.get(x.p.id); x.h2h = v.pts; x.h2hld = v.ld; });
+      tie.sort((x, y) => y.h2h - x.h2h || y.h2hld - x.h2hld || rest(x, y));
+      // merken, ob der direkte Vergleich entschieden hat (für den Hinweis in der Tabelle)
+      for (let k = 1; k < tie.length; k++) if (tie[k].h2h !== tie[k - 1].h2h || tie[k].h2hld !== tie[k - 1].h2hld) { tie[k].byH2H = true; tie[k - 1].byH2H = true; }
+    }
+    out.push(...tie); i = j;
+  }
+  return out;
 }
 
 function koSeeds(T) {

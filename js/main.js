@@ -801,7 +801,8 @@ function tMatchRow(m) {
 function tStandTable(rows, adv = 0) {
   const st = rows.some(r => r.darts);
   return `<div class="tablewrap"><table class="stand"><thead><tr><th>#</th><th class="l">Spieler</th><th>Sp</th><th>S</th><th>N</th><th>Legs</th><th>Pkt</th>${st ? '<th>Ø</th>' : ''}</tr></thead><tbody>
-    ${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${r.p.bot ? '🤖 ' : ''}${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.s}</td><td>${r.n}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b></td>${st ? `<td>${r.darts ? r.avg.toFixed(1) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    ${rows.map((r, i) => `<tr class="${adv && i < adv ? 'adv' : ''}"><td>${i + 1}</td><td class="l">${r.p.bot ? '🤖 ' : ''}${esc(r.p.name)}</td><td>${r.sp}</td><td>${r.s}</td><td>${r.n}</td><td>${r.lw}:${r.ll}</td><td><b>${r.pts}</b>${r.byH2H ? '<sup title="direkter Vergleich">dV</sup>' : ''}</td>${st ? `<td>${r.darts ? r.avg.toFixed(1) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${rows.some(r => r.byH2H) ? '<p class="muted small">dV = bei Punktgleichheit entscheidet der direkte Vergleich</p>' : ''}`;
 }
 function tBracket() {
   const T = tour, R = Math.log2(T.cfg.size), ko = T.matches.filter(TO.isKO);
@@ -835,7 +836,7 @@ function viewTour() {
   } else if (tab === 'table') {
     body = md === 'gruppen' ? T.groups.map((g, i) => `<section class="card"><h2>${TO.groupName(i)}</h2>${tStandTable(TO.standings(T, g), T.cfg.adv)}</section>`).join('')
       : `<section class="card">${tStandTable(TO.standings(T), md === 'ligako' ? T.cfg.size : 0)}</section>`;
-    body += `<p class="muted small center">Sieg = 2 Punkte. Bei Gleichstand zählt die Leg-Differenz, dann die gewonnenen Legs, dann der Schnitt.${md !== 'liga' ? ' Grün = kommt weiter.' : ''}</p>`;
+    body += `<p class="muted small center">Sieg = 2 Punkte. Bei Punktgleichheit zählt zuerst der direkte Vergleich (nur die Spiele der Punktgleichen untereinander), dann die Leg-Differenz, die gewonnenen Legs und der Schnitt.${md !== 'liga' ? ' Grün = kommt weiter.' : ''}</p>`;
   } else if (tab === 'tree') {
     body = `${!T.koSeeds ? `<p class="muted center">Der Turnierbaum füllt sich, sobald die ${md === 'gruppen' ? 'Gruppenspiele' : 'Ligaspiele'} fertig sind.</p>` : ''}<section class="card scrollx">${tBracket()}</section>`;
   } else {
