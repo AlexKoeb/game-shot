@@ -404,7 +404,7 @@ function viewGame() {
       <button class="icon" data-act="mute" aria-pressed="${!settings.voice}" aria-label="Ansage ${settings.voice ? 'ausschalten' : 'einschalten'}">${settings.voice ? '🔊' : '🔇'}</button>
       <button class="icon" data-act="undo" aria-label="Rückgängig" ${game.events.length || ui.darts.length || ui.prompt ? '' : 'disabled'}>↶</button></header>
     <section class="board n${Math.min(cfg.players.length, 4)}">${cards}</section>
-    <div class="turnline"><b>${esc(name)}</b> wirft${route && (settings.inputMode === 'dart' || cfg.players[p].bot) ? ` · <span class="route">${route.map(dartLabel).join(' · ')}</span>` : ''}</div>
+    ${settings.inputMode === 'dart' || cfg.players[p].bot ? `<div class="turnline"><b>${esc(name)}</b> wirft${route ? ` · <span class="route">${route.map(dartLabel).join(' · ')}</span>` : ''}</div>` : ''}
     ${toast}
     ${ui.sizeMenu ? viewSizeMenu() : ''}
     ${only ? `<button class="showpad" data-act="scoreonly">⌨️ Eingabe</button>` : ''}
@@ -1542,7 +1542,12 @@ document.addEventListener('keydown', e => {
 setInterval(() => { if (ui.toast && ui.toast.until < Date.now()) { ui.toast = null; if (view === 'game') render(); } }, 400);
 
 // Offline-Fähigkeit
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // Neue Version da → einmal neu laden (Spielstand liegt gespeichert, geht also nicht verloren)
+  const had = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js').then(r => { r.update().catch(() => { }); setInterval(() => r.update().catch(() => { }), 30 * 60e3); }).catch(() => { });
+}
 
 if (TV) startTV();
 else {
