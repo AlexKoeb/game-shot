@@ -2,6 +2,7 @@
 
 Dart-Zähler mit Training, Dartbot, Statistik und Zuschauer-Anzeige für den TV. Web-App (PWA) ohne Build-Schritt: HTML, CSS und JavaScript-Module. Läuft offline, speichert nur im Browser, kein Konto.
 
+- Live: **https://alexkoeb.github.io/game-shot/** (GitHub Pages aus dem Zweig `gh-pages` – nach jeder Änderung `main` auch nach `gh-pages` pushen: `git push origin main main:gh-pages`)
 - App: `index.html`
 - TV-Seite: `tv/` (zeigt einen 4-stelligen Code; am Eingabe-Gerät unter 📺 Zuschauer-Anzeige → „Mit Code verbinden“ eingeben)
 
