@@ -6,7 +6,7 @@ import { botVisit, sigmaFor, BOT_LEVELS } from './bot.js';
 import { aggregate, playerNames, DAY } from './stats.js';
 import { renderTV } from './tv.js';
 import { fitNums, fitBest, FIT } from './fit.js';
-import { COLORS, DEFAULT_COLOR, applyColor } from './theme.js';
+import { COLORS, DEFAULT_COLOR, applyColor, APP_FONTS, NUM_FONTS, applyFonts } from './theme.js';
 import { tvHost, tvClient, cleanCode, peerHost, peerClient, CUP } from './link.js';
 import * as TO from './tourney.js';
 import { TRAININGS, state as tstate, optKey, optText, defaults as tdefaults, isBetter, unitOf } from './training.js';
@@ -18,11 +18,11 @@ const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 
 const QN = 12; // Anzahl Felder der Schnellleiste
 const DEFAULT_QUICK = [26, 41, 45, 60, 81, 85, 95, 100, 121, 140, 180, null];
-const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1, color: '#ff5a36' }, load(K.settings, {}));
+const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1, color: '#ff5a36', appFont: '', numFont: '' }, load(K.settings, {}));
 // feste Plätze: immer genau 12 Felder, leere Felder = null
 settings.quick = Array.from({ length: QN }, (_, i) => { const v = settings.quick[i]; return Number.isInteger(v) && v >= 0 && v <= 180 && !IMPOSSIBLE.has(v) ? v : null; });
 const saveSettings = () => store(K.settings, settings);
-applyColor(settings.color);
+applyColor(settings.color); applyFonts(settings.appFont, settings.numFont);
 
 let game = load(K.current, null);
 let view = game && !game.finishedAt ? 'game' : 'home';
@@ -214,7 +214,7 @@ function render() {
 // ---------- Zuschauer-Anzeige (zweites Fenster / Bildschirm) ----------
 const TV = new URLSearchParams(location.search).has('tv');
 let tvWin = null, tvConn = null, tvLastJson = '';
-function tvPayload() { return { ...tvPayload0(), color: settings.color }; }
+function tvPayload() { return { ...tvPayload0(), color: settings.color, fonts: [settings.appFont, settings.numFont] }; }
 function tvPayload0() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
@@ -297,7 +297,7 @@ function viewTvHelp() {
 function startTV() {
   document.body.dataset.view = 'tv'; document.title = 'Game Shot – TV';
   let seen = '', busy = false, paint = () => { };
-  const show = json => { if (!json || json === seen) return; seen = json; try { const d = JSON.parse(json); busy = d.mode !== 'idle'; if (d.color) applyColor(d.color); renderTV(app, d); paint(); } catch { } };
+  const show = json => { if (!json || json === seen) return; seen = json; try { const d = JSON.parse(json); busy = d.mode !== 'idle'; if (d.color) applyColor(d.color); if (d.fonts) applyFonts(...d.fonts); renderTV(app, d); paint(); } catch { } };
   show(localStorage.getItem('gs-tv') || '{"mode":"idle"}');
   window.addEventListener('message', e => { if (e.data?.gs === 'tv') show(e.data.json); });
   window.addEventListener('storage', e => { if (e.key === 'gs-tv' && e.newValue) show(e.newValue); });
@@ -387,7 +387,8 @@ function viewGame() {
     return `<div class="pcard ${act ? 'active' : ''}">
       <div class="pname">${esc(pl.name)}${s.starter === i ? '<span class="dot" title="Anwurf in diesem Leg"></span>' : ''}</div>
       <div class="pscore">${cfg.sets ? `<span>Sätze <b>${s.sets[i]}</b></span>` : ''}<span>Legs <b>${s.legs[i]}</b></span></div>
-      <div class="rem">${cfg.inMode === 'double' && !s.isIn[i] ? `<span class="in">D-In</span>` : ''}<span class="fitn">${s.rem[i]}</span></div>
+      <div class="rem ${s.isIn[i] && checkoutRoute(s.rem[i], cfg.outMode, 3) ? 'fin' : ''}">${cfg.inMode === 'double' && !s.isIn[i] ? `<span class="in">D-In</span>` : ''}<span class="fitn">${s.rem[i]}</span></div>
+      ${finBox(s.rem[i], cfg, s.isIn[i], act)}
       <div class="pstat"><span>Ø ${avg3(sx).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
       <div class="last">${s.last[i].slice(-4).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
     </div>`;
@@ -425,6 +426,12 @@ function fitGame() {
 }
 addEventListener('resize', fitGame);
 
+// Restpunkte anschaulich: Balken (wie viel schon geworfen) und – wenn möglich – der Finish-Weg
+function finBox(rem, cfg, isIn, act) {
+  const route = isIn ? checkoutRoute(rem, cfg.outMode, 3) : null, done = Math.max(0, Math.min(1, (cfg.start - rem) / cfg.start));
+  return `<div class="pfin"><div class="pbar"><i style="width:${(done * 100).toFixed(1)}%"></i></div>
+    <div class="pco ${act ? 'act' : ''}">${route ? route.map(d => `<b>${dartLabel(d)}</b>`).join('') : rem > 170 || !isIn ? '' : '<span class="muted">kein Finish</span>'}</div></div>`;
+}
 function viewBotPad(s) {
   const pl = game.cfg.players[s.turn], ds = ui.bot?.darts || [];
   const slots = [0, 1, 2].map(i => ds[i] ? `<i>${dartLabel(ds[i])}</i>` : `<i class="empty">${i + 1}.</i>`).join('');
@@ -440,8 +447,8 @@ function viewVisitPad(name) {
       <button class="mini" data-act="mode" title="Eingabe pro Dart">Pro Dart</button></div>
     <div class="quick">${q.map(v => v == null ? '<span class="qempty"></span>' : `<button data-q="${v}">${v}</button>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('')}
-      <button class="bust" data-act="bust">Bust</button><button data-d="0">0</button><button data-act="back" aria-label="Löschen">⌫</button>
-      <button class="rest" data-act="rest">Rest</button><button class="ok" data-act="ok">OK</button></div>`;
+      <button class="bust" data-act="bust">Bust</button><button data-d="0">0</button><button class="restsm" data-act="rest" title="Ganzen Rest werfen (Checkout)">Rest</button>
+      <button class="del" data-act="back" aria-label="Eine Ziffer löschen">⌫<small>Löschen</small></button><button class="ok" data-act="ok">OK</button></div>`;
 }
 
 function viewDartPad() {
@@ -1307,6 +1314,12 @@ function viewSettings() {
     ${clubCard()}
     <section class="card"><h2>🎨 Farbe der App</h2><p class="muted">Zum Beispiel in den Vereinsfarben. Die Zuschauer-Anzeige am TV übernimmt die Farbe.</p>
       ${colorPicker()}</section>
+    <section class="card"><h2>🔤 Schrift</h2>
+      <p class="muted">Schrift der App</p>
+      <div class="fontpick">${APP_FONTS.map(([f, l]) => `<button data-appfont="${f}" aria-pressed="${settings.appFont === f}"><b style="font-family:${f ? `'${f}',` : ''}var(--font0)">Game Shot</b><small>${l}</small></button>`).join('')}</div>
+      <p class="muted">Schrift der Zahlen (Restpunkte)</p>
+      <div class="fontpick">${NUM_FONTS.map(([f, l]) => `<button data-numfont="${f}" aria-pressed="${settings.numFont === f}"><b style="font-family:${f ? `'${f}',` : ''}var(--font);font-weight:${['Bebas Neue', 'Archivo Black'].includes(f) ? 400 : 900}">501</b><small>${l}</small></button>`).join('')}</div>
+      <p class="muted small">Gilt auch für die Zuschauer-Anzeige am TV. Schmale Schriften machen die Zahlen bei „Maximal“ noch größer.</p></section>
     <section class="card">
       <h2>Schnellleiste</h2>
       <p class="muted">Tippe ein Feld an und gib die neue Zahl ein. So sieht die Leiste auch beim Zählen aus.</p>
@@ -1376,6 +1389,8 @@ app.addEventListener('click', e => {
   if (d.range !== undefined) { sv.range = +d.range; return render(); }
   if (d.hist !== undefined) { histGame = load(K.history, []).find(x => x.id === d.hist) || null; view = 'histgame'; window.scrollTo(0, 0); return render(); }
   if (d.color !== undefined) return setColor(d.color);
+  if (d.appfont !== undefined) { settings.appFont = d.appfont; saveSettings(); applyFonts(settings.appFont, settings.numFont); return render(); }
+  if (d.numfont !== undefined) { settings.numFont = d.numfont; saveSettings(); applyFonts(settings.appFont, settings.numFont); return render(); }
   if (d.gsz !== undefined) { settings.gameSize = +d.gsz; saveSettings(); return render(); }
   if (d.tvsz !== undefined) { settings.tvSize = +d.tvsz; saveSettings(); return render(); }
   if (d.imode !== undefined) { settings.inputMode = d.imode; saveSettings(); return render(); }

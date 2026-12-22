@@ -47,7 +47,9 @@ function x01(root, { game: g, live, club, size = 1 }) {
       <div class="tvplayers">${cfg.players.map((pl, i) => { const st = s.stats[i], act = i === p; return `<div class="tvp ${act ? 'act' : ''}">
         <div class="tvname">${pl.bot ? '🤖 ' : ''}${esc(pl.name)}${s.starter === i ? '<span class="dot"></span>' : ''}</div>
         <div class="tvlegs">${cfg.sets ? `Sätze <b>${s.sets[i]}</b> · ` : ''}Legs <b>${s.legs[i]}</b></div>
-        <div class="tvrem"><span class="fitn">${act && pend ? s.rem[i] - pend : s.rem[i]}</span></div>
+        <div class="tvrem ${s.isIn[i] && checkoutRoute(act && pend ? s.rem[i] - pend : s.rem[i], cfg.outMode, 3) ? 'fin' : ''}"><span class="fitn">${act && pend ? s.rem[i] - pend : s.rem[i]}</span></div>
+        ${(() => { const r = act && pend ? s.rem[i] - pend : s.rem[i], ro = s.isIn[i] ? checkoutRoute(r, cfg.outMode, act ? 3 - (live || []).length : 3) : null, dn = Math.max(0, Math.min(1, (cfg.start - s.rem[i]) / cfg.start));
+          return `<div class="tvfin"><div class="pbar"><i style="width:${(dn * 100).toFixed(1)}%"></i></div><div class="tvco">${ro ? ro.map(d => `<b>${dartLabel(d)}</b>`).join('') : ''}</div></div>`; })()}
         <div class="tvstat"><span>Ø ${avg3(st).toFixed(1)}</span><span>${s.legDarts[i]} Darts</span></div>
         <div class="tvlast">${s.last[i].slice(-3).map(v => `<i class="${v === 'B' ? 'bust' : ''}">${v === 'B' ? 'Bust' : v}</i>`).join('')}</div>
       </div>`; }).join('')}</div>
