@@ -516,3 +516,20 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .pco b{font-size:1.15em;font-weight:900;padding:.15em .55em;color:var(--fg);border-color:var(--line)}
 .pco.act b{border-width:2px}
 .game.fit .pco b{font-size:1.4em}
+/* TV: alle Boards groß */
+.tvsel button{display:flex;flex-direction:column;gap:2px}.tvsel button small{font-size:.72em;color:var(--muted);font-weight:500}
+.tvbgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1.6vh 1.4vw}
+.tvbb{background:var(--panel);border:.3vh solid var(--line);border-radius:2.4vh;padding:1.2vh 1.2vw;display:flex;flex-direction:column;min-height:0;min-width:0;gap:.6vh}
+.tvbbh{display:flex;justify-content:space-between;align-items:baseline;gap:1vw;font-size:2.4vh;border-bottom:1px solid var(--line);padding-bottom:.6vh}
+.tvbbh b{color:var(--accent2);white-space:nowrap}.tvbbh span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvbp{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border-radius:1.6vh;padding:.6vh .8vw}
+.tvbp.act{background:linear-gradient(180deg,rgba(var(--accent-rgb),.2),transparent 80%);box-shadow:inset 0 0 0 .3vh var(--accent)}
+.tvbpn{display:flex;justify-content:space-between;gap:1vw;font-size:3.2vh;font-weight:800}
+.tvbpn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tvbpn em{font-style:normal;color:var(--accent2);font-variant-numeric:tabular-nums}
+.tvbrem{flex:1 1 0;min-height:0;position:relative;font-family:var(--numfont);font-weight:var(--numweight);font-variant-numeric:tabular-nums;letter-spacing:-.03em;color:var(--muted)}
+.tvbp.act .tvbrem{color:var(--fg)}.tvbrem.fin,.tvbp.act .tvbrem.fin{color:var(--ok)}
+.tvbrem .fitn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1;white-space:nowrap}
+.tvbco{display:flex;gap:.6vw;justify-content:center;min-height:4.6vh}
+.tvbco b{font-size:3vh;border:.25vh solid var(--ok);color:var(--ok);border-radius:1vh;padding:.1vh .8vw;background:var(--bg)}
+.tvbb.free{opacity:.5}.tvbfree{flex:1;display:grid;place-items:center;font-size:4vh;color:var(--muted)}
+.tvbfoot{display:flex;justify-content:space-between;gap:2vw;padding-right:9vw;font-size:2.8vh;color:var(--fg)}.tvbfoot small{color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:.7em;margin-right:.6em}

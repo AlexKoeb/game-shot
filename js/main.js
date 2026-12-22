@@ -18,7 +18,7 @@ const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 
 const QN = 12; // Anzahl Felder der Schnellleiste
 const DEFAULT_QUICK = [26, 41, 45, 60, 81, 85, 95, 100, 121, 140, 180, null];
-const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1, color: '#ff5a36', appFont: '', numFont: '' }, load(K.settings, {}));
+const settings = Object.assign({ quick: DEFAULT_QUICK, learn: true, doubleStats: true, voice: true, voiceSrc: 'device', voiceName: '', rate: 0.92, pitch: 0.9, inputMode: 'visit', tvSize: 3, gameSize: 1, color: '#ff5a36', appFont: '', numFont: '', tourTv: 'rot' }, load(K.settings, {}));
 // feste Plätze: immer genau 12 Felder, leere Felder = null
 settings.quick = Array.from({ length: QN }, (_, i) => { const v = settings.quick[i]; return Number.isInteger(v) && v >= 0 && v <= 180 && !IMPOSSIBLE.has(v) ? v : null; });
 const saveSettings = () => store(K.settings, settings);
@@ -220,8 +220,10 @@ function tvPayload() { return { ...tvPayload0(), color: settings.color, fonts: [
 function tvPayload0() {
   const showT = view === 'tgame' || view === 'tsetup' || (view === 'training' && tg && !tg.finishedAt && tg.events.length);
   if (showT && tg) return { mode: 'training', tg };
-  if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll() };
+  if (tour && (view === 'tour' || view === 'tres' || view === 'tstart')) return { mode: 'tourney', T: tour, live: liveAll(), tv: settings.tourTv };
   if (game && (view === 'game' || view === 'result' || !game.finishedAt)) return { mode: 'x01', size: settings.tvSize, club: game.cfg.tmatch && tour?.id === game.cfg.tmatch.tid ? tour.cfg.club : null, game, live: ui.bot?.darts || (settings.inputMode === 'dart' ? ui.darts : []) };
+  // Turnierleitung zählt gerade nichts: TV zeigt weiter das Turnier
+  if (tour && !isClient() && !tour.finishedAt) return { mode: 'tourney', T: tour, live: liveAll(), tv: settings.tourTv };
   return { mode: 'idle' };
 }
 function tvSend(force) {
@@ -525,7 +527,7 @@ const saveTour = () => store(isClient() ? 'gs-cupmirror' : K_TOUR, tour);
 function liveSnap(g) {
   const tm = g?.cfg.tmatch, m = tm && tour && tour.id === tm.tid && TO.M(tour, tm.mid); if (!m || g.finishedAt) return null;
   const s = replay(g), ix = id => tm.order.indexOf(id);
-  return { legs: [s.legs[ix(m.a)], s.legs[ix(m.b)]], rem: [s.rem[ix(m.a)], s.rem[ix(m.b)]], turn: tm.order[s.turn] };
+  return { legs: [s.legs[ix(m.a)], s.legs[ix(m.b)]], rem: [s.rem[ix(m.a)], s.rem[ix(m.b)]], in: [s.isIn[ix(m.a)], s.isIn[ix(m.b)]], turn: tm.order[s.turn] };
 }
 function liveAll() {
   if (isClient()) return cupRemoteLive;
@@ -619,6 +621,12 @@ function cupLeave() {
   tour = load(K_TOUR, null); view = 'home'; render();
 }
 const CUPTXT = { connecting: 'Verbinde …', on: 'Verbunden ✓', notfound: 'Turnierleitung nicht gefunden – läuft sie noch? Ich versuche es weiter …', offline: 'Keine Internetverbindung – ich versuche es weiter …', lost: 'Verbindung verloren – verbinde neu …' };
+const TOURTV = [['over', 'Übersicht', 'Boards klein + Tabelle/Baum'], ['big', 'Alle Boards groß', 'Rest, Legs, Finish-Weg'], ['rot', 'Abwechselnd', 'alle 20 Sekunden']];
+function tourTvCard() {
+  return `<section class="card"><h2>📺 Was zeigt der TV?</h2>
+    <div class="seg tvsel">${TOURTV.map(([v, l, h]) => `<button data-tourtv="${v}" aria-pressed="${settings.tourTv === v}">${l}<small>${h}</small></button>`).join('')}</div>
+    <p class="muted small">Gilt für den TV, der mit diesem Gerät verbunden ist (📺 Zuschauer-Anzeige). ${ui.link === 'on' ? `Verbunden mit TV ${esc(ui.linkCode || '')} ✓` : 'Noch kein TV verbunden.'}</p></section>`;
+}
 function cupCard() {
   if (isClient()) {
     const pend = load('gs-cuppending', []).length;
@@ -878,7 +886,7 @@ function viewTour() {
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-ttab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>
     ${body}
     ${tRO ? `<div class="row wide"><button class="big primary" data-act="tarchcopy">Nochmal so anlegen<small>gleiche Spieler und Einstellungen</small></button><button class="big" data-act="tarchdel">Löschen</button></div>`
-    : `${cupCard()}<button class="big ghost" data-act="tarch">📚 Frühere Turniere<small>${load(K_TARCH, []).length} gespeichert</small></button>`}
+    : `${isClient() ? '' : tourTvCard()}${cupCard()}<button class="big ghost" data-act="tarch">📚 Frühere Turniere<small>${load(K_TARCH, []).length} gespeichert</small></button>`}
     ${isClient() || tRO ? '' : `<button class="big ghost" data-act="tend">${champ != null ? 'Neues Turnier' : 'Turnier beenden …'}</button>`}
   </main>`;
 }
@@ -1396,6 +1404,7 @@ app.addEventListener('click', e => {
   if (d.who !== undefined) { sv.who = d.who; return render(); }
   if (d.range !== undefined) { sv.range = +d.range; return render(); }
   if (d.hist !== undefined) { histGame = load(K.history, []).find(x => x.id === d.hist) || null; view = 'histgame'; window.scrollTo(0, 0); return render(); }
+  if (d.tourtv !== undefined) { settings.tourTv = d.tourtv; saveSettings(); return render(); }
   if (d.color !== undefined) return setColor(d.color);
   if (d.appfont !== undefined) { settings.appFont = d.appfont; saveSettings(); applyFonts(settings.appFont, settings.numFont); return render(); }
   if (d.numfont !== undefined) { settings.numFont = d.numfont; saveSettings(); applyFonts(settings.appFont, settings.numFont); return render(); }

@@ -9,13 +9,14 @@ import { fitNums, fitBest, FIT } from './fit.js';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clubImg = (c, cls = '') => c?.logo && /^data:image\//.test(c.logo) ? `<img class="tvlogo ${cls}" src="${c.logo}" alt="">` : '';
 const OUT = { double: 'Double Out', single: 'Single Out', master: 'Master Out' };
-let last = { id: null, n: 0 }, flashT = null;
+let last = { id: null, n: 0 }, flashT = null, rotT = null, rotBig = true, rotArgs = null;
 
 export function renderTV(root, data) {
+  if (data?.mode !== 'tourney') { clearInterval(rotT); rotT = null; }
   if (!data || data.mode === 'idle') return idle(root);
   if (data.mode === 'x01' && data.game) return x01(root, data);
   if (data.mode === 'training' && data.tg) return training(root, data.tg);
-  if (data.mode === 'tourney' && data.T) return tourney(root, data.T, data.live || {});
+  if (data.mode === 'tourney' && data.T) return tourneyView(root, data.T, data.live || {}, data.tv || 'over');
   idle(root);
 }
 
@@ -96,6 +97,39 @@ function training(root, tg) {
     ${body}
     <div class="tvfoot">${slots}<div class="tvinfo">${s.done ? `<b>${esc(s.winner ? s.winner + ' gewinnt' : unitOf(tg.kind, s.value))}</b> · ` : ''}${s.info.map(([l, v]) => `${esc(l)}: <b>${esc(v)}</b>`).join(' · ')}</div></div></div>`;
 }
+
+// ---------- Turnier: Ansicht wählen (Übersicht / alle Boards groß / abwechselnd) ----------
+function tourneyView(root, T, lv, mode) {
+  rotArgs = { root, T, lv };
+  if (mode !== 'rot') { clearInterval(rotT); rotT = null; return mode === 'big' ? tourBig(root, T, lv) : tourney(root, T, lv); }
+  if (!rotT) { rotBig = true; rotT = setInterval(() => { rotBig = !rotBig; const a = rotArgs; if (a) (rotBig ? tourBig : tourney)(a.root, a.T, a.lv); }, 20000); }
+  return (rotBig ? tourBig : tourney)(root, T, lv);
+}
+// Alle laufenden Boards groß nebeneinander: pro Board beide Spieler, Legs, Rest groß, Finish-Weg beim Spieler am Zug
+function tourBig(root, T, lv) {
+  if (TO.champion(T) != null) return tourney(root, T, lv);
+  const nm = id => esc(TO.nameOf(T, id)), pr = TO.progress(T), n = T.cfg.boards, out = T.cfg.outMode;
+  const live = T.matches.filter(m => m.status === 'live'), next = TO.queue(T);
+  const head = `<div class="tvhead">${clubImg(T.cfg.club) || '🏆'} ${T.cfg.club?.name ? esc(T.cfg.club.name) + ' · ' : ''}${esc(T.cfg.name || 'Turnier')} <span class="muted">· ${pr.done} / ${pr.total} Spiele</span></div>`;
+  const cols = n <= 4 ? n : Math.ceil(n / 2);
+  const boards = Array.from({ length: n }, (_, i) => {
+    const b = i + 1, m = live.find(x => x.board === b), L = m && lv[m.id];
+    if (!m) return `<div class="tvbb free"><div class="tvbbh"><b>${esc(TO.boardName(T, b))}</b></div><div class="tvbfree">frei</div></div>`;
+    const side = (id, k) => {
+      const act = L && L.turn === id, rem = L ? L.rem[k] : null, isIn = !L?.in || L.in[k];
+      const ro = act && rem != null && isIn ? checkoutRoute(rem, out, 3) : null;
+      return `<div class="tvbp ${act ? 'act' : ''}"><div class="tvbpn"><span>${act ? '● ' : ''}${nm(id)}</span><em>${L ? L.legs[k] : ''}</em></div>
+        <div class="tvbrem ${ro ? 'fin' : ''}"><span class="fitn">${rem ?? '–'}</span></div><div class="tvbco">${ro ? ro.map(d => `<b>${dartLabel(d)}</b>`).join('') : ''}</div></div>`;
+    };
+    return `<div class="tvbb"><div class="tvbbh"><b>${esc(TO.boardName(T, b))}</b><span>${esc(TO.matchLabel(T, m))}${L ? '' : ' · läuft'}</span></div>${side(m.a, 0)}${side(m.b, 1)}</div>`;
+  }).join('');
+  const k = TO.bullKing(T);
+  root.innerHTML = `<div class="tv tvboards">${head}<div class="tvbgrid" style="--c:${cols}">${boards}</div>
+    <div class="tvbfoot">${next.length ? `<span><small>Als Nächstes</small> ${next.slice(0, 3).map(m => `${nm(m.a)} – ${nm(m.b)}`).join(' · ')}</span>` : '<span></span>'}${k ? `<span>🎯 ${k.names.map(esc).join(' & ')} <span class="muted">(${k.w}×)</span></span>` : ''}</div></div>`;
+  fitArgs = null;
+  const rems = root.querySelectorAll('.tvbrem'); if (rems.length) fitNums(rems, String(T.cfg.start).length, 1);
+}
+addEventListener('resize', () => { const r = document.querySelectorAll('.tvboards .tvbrem'); if (r.length && rotArgs) fitNums(r, String(rotArgs.T.cfg.start).length, 1); });
 
 // ---------- Turnier: Boards, Tabelle / Gruppen, Turnierbaum ----------
 function tourney(root, T, lv = {}) {
