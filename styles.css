@@ -79,8 +79,8 @@ button.icon{width:44px;height:44px;padding:0;font-size:1.4em;display:grid;place-
 
 /* Eingabe */
 .input{margin-top:auto;display:flex;flex-direction:column;gap:8px}
-.entry{display:flex;align-items:center;gap:8px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 10px}
-.entry .val{font-size:2.2em;font-weight:900;min-width:2.2em;font-variant-numeric:tabular-nums}
+.entry{display:flex;align-items:center;gap:8px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 10px;min-height:52px}
+.entry .val{font-size:1.5em;font-weight:900;min-width:2.2em;font-variant-numeric:tabular-nums}
 .entry .val.empty{color:var(--line)}
 .entry .msg{flex:1;color:var(--bust);font-size:.9em;font-weight:600}
 .entry .sum{flex:1;text-align:right;font-size:1.6em;font-weight:800;font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -508,3 +508,11 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 .padhint{margin:2px 0 0;font-size:.78em}
 .game.fit .padhint{display:none}
 .tvflash.bust{font-size:16vh;white-space:nowrap}
+/* Finish-Weg groß in der Eingabezeile, deutlich unter dem Rest */
+.eroute{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;min-width:0}
+.eroute b{font-size:1.45em;font-weight:900;color:var(--ok);background:var(--bg);border:2px solid var(--ok);border-radius:10px;padding:.05em .45em;font-variant-numeric:tabular-nums}
+.eroute .muted{font-weight:700;margin-right:4px}
+.pco{min-height:2.2em}
+.pco b{font-size:1.15em;font-weight:900;padding:.15em .55em;color:var(--fg);border-color:var(--line)}
+.pco.act b{border-width:2px}
+.game.fit .pco b{font-size:1.4em}

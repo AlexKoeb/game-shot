@@ -404,7 +404,7 @@ function viewGame() {
       <button class="icon" data-act="mute" aria-pressed="${!settings.voice}" aria-label="Ansage ${settings.voice ? 'ausschalten' : 'einschalten'}">${settings.voice ? '🔊' : '🔇'}</button>
       <button class="icon" data-act="undo" aria-label="Rückgängig" ${game.events.length || ui.darts.length || ui.prompt ? '' : 'disabled'}>↶</button></header>
     <section class="board n${Math.min(cfg.players.length, 4)}">${cards}</section>
-    <div class="turnline"><b>${esc(name)}</b> wirft${route ? ` · <span class="route">${route.map(dartLabel).join(' · ')}</span>` : ''}</div>
+    <div class="turnline"><b>${esc(name)}</b> wirft${route && (settings.inputMode === 'dart' || cfg.players[p].bot) ? ` · <span class="route">${route.map(dartLabel).join(' · ')}</span>` : ''}</div>
     ${toast}
     ${ui.sizeMenu ? viewSizeMenu() : ''}
     ${only ? `<button class="showpad" data-act="scoreonly">⌨️ Eingabe</button>` : ''}
@@ -445,7 +445,12 @@ function viewBotPad(s) {
 
 function viewVisitPad(name) {
   const q = quickScores(name);
-  return `<div class="entry"><div class="val ${ui.input ? '' : 'empty'}">${ui.input || '0'}</div><div class="msg">${esc(ui.msg)}</div>
+  // Finish-Weg groß neben der Eingabe; beim Tippen: was danach übrig bliebe
+  const s = st(), cfg = game.cfg, rem = s.rem[s.turn], typed = ui.input ? +ui.input : 0, after = rem - typed;
+  const route = s.isIn[s.turn] ? checkoutRoute(typed && after > 1 ? after : rem, cfg.outMode, typed ? 3 : 3) : null;
+  const info = ui.msg ? `<div class="msg">${esc(ui.msg)}</div>`
+    : `<div class="eroute">${typed ? `<span class="muted">${after === 0 ? 'Finish!' : after < 0 || after === 1 ? 'überworfen' : `danach ${after}`}</span>` : ''}${route && !(typed && (after <= 1)) ? route.map(d => `<b>${dartLabel(d)}</b>`).join('') : !typed && rem <= 170 && s.isIn[s.turn] ? '<span class="muted">kein Finish</span>' : ''}</div>`;
+  return `<div class="entry"><div class="val ${ui.input ? '' : 'empty'}">${ui.input || '0'}</div>${info}
       <button class="mini" data-act="mode" title="Eingabe pro Dart">Pro Dart</button></div>
     <div class="quick">${q.map(v => v == null ? '<span class="qempty"></span>' : `<button data-q="${v}">${v}</button>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-d="${d}">${d}</button>`).join('')}
