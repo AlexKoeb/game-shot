@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mad House Mehring · Vereins-Dartturnier</title>
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080a07;color:#f3f0e4;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
+main{padding:28px 22px;max-width:420px}
+h1{color:#8cc63f;font-size:26px;margin:0 0 6px}
+p{color:#c9cfbf;line-height:1.45;font-size:16px}
+.spin{width:44px;height:44px;border:5px solid #2b3a20;border-top-color:#8cc63f;border-radius:50%;margin:22px auto;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.box{display:none;margin-top:18px;border:2px solid #2b3a20;border-radius:14px;padding:16px;background:#11160e}
+.url{font-weight:700;word-break:break-all;color:#f3f0e4;user-select:all;-webkit-user-select:all;font-size:15px;margin:8px 0 12px}
+button{background:#8cc63f;color:#0a1004;border:0;border-radius:10px;font-size:17px;font-weight:700;padding:13px 18px;width:100%}
+small{display:block;color:#9aa78c;margin-top:10px;line-height:1.4}
+</style></head><body><main>
+<h1>Vereins-Dartturnier</h1>
+<p>Mad House Mehring · SC Rechtmehring</p>
+<div class="spin"></div>
+<p id="msg">Das Turnier wird geöffnet …</p>
+<div class="box" id="box">
+  <p style="margin:0">Hat es nicht geklappt? Dann den Link kopieren und oben in die Adresszeile vom Browser einfügen:</p>
+  <div class="url" id="u">https://claude.ai/artifact/X7L71xcd92n8GDwQMacVwG</div>
+  <button id="c">Link kopieren</button>
+  <small>Wenn sich die Claude-App öffnet: zurück in den Browser wechseln und den Link dort einfügen.</small>
+</div>
+</main>
+<script>
+var URL_T='https://claude.ai/artifact/X7L71xcd92n8GDwQMacVwG';
+// Automatische Weiterleitung ohne Antippen: so bleibt das Handy im Browser
+// und springt nicht in die Claude-App.
+setTimeout(function(){location.replace(URL_T)},400);
+setTimeout(function(){document.getElementById('box').style.display='block';document.getElementById('msg').textContent='Einen Moment …'},3500);
+document.getElementById('c').onclick=function(){
+  var b=this;function ok(){b.textContent='✓ Kopiert – jetzt in die Adresszeile einfügen'}
+  if(navigator.clipboard)navigator.clipboard.writeText(URL_T).then(ok,function(){sel()});else sel();
+  function sel(){var r=document.createRange();r.selectNodeContents(document.getElementById('u'));var s=getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');ok()}catch(e){}}
+};
+</script>
+</body></html>
